@@ -102,14 +102,44 @@ function Install-Package([string]$id) {
 }
 
 function Find-Python {
-    $found = @()
-    # The python.exe in WindowsApps only opens the Microsoft Store.
-    $found += Get-Command python -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source } | Where-Object { $_ -notlike '*\WindowsApps\*' }
-    $found += Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName }
-    foreach ($python in $found) {
-        & $python -c 'import sys; sys.exit(sys.version_info < (3, 8))'
-        if ($LASTEXITCODE -eq 0) { return $python }
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $add = {
+        param([string]$path)
+        if ($path -and $path -like '*.exe' -and $path -notlike '*\WindowsApps\*' -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+            if ($seen.Add($path)) { [void]$candidates.Add($path) }
+        }
+    }
+
+    # The python.exe in WindowsApps only opens the Microsoft Store; require .exe so extensionless shims
+    # (for example from Git Bash or MSYS2) are never invoked via ShellExecute.
+    foreach ($cmd in (Get-Command python.exe -All -ErrorAction SilentlyContinue)) {
+        & $add $cmd.Source
+    }
+    foreach ($py in (Get-Command py.exe -All -ErrorAction SilentlyContinue)) {
+        if ($py.Source -like '*.exe' -and $py.Source -notlike '*\WindowsApps\*') {
+            try {
+                $global:LASTEXITCODE = 1
+                $exe = (& $py.Source -3 -c 'import os, sys; sys.exit(1) if ord(os.sep) != 92 or sys.version_info < (3, 8) else print(sys.executable)' 2>$null | Select-Object -First 1)
+                if ($LASTEXITCODE -eq 0 -and $exe) { & $add $exe.Trim() }
+            } catch {}
+        }
+    }
+    $globs = @(
+        "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe",
+        "$env:ProgramFiles\Python3*\python.exe",
+        "${env:ProgramFiles(x86)}\Python3*\python.exe",
+        "$env:SystemDrive\Python3*\python.exe"
+    )
+    foreach ($item in (Get-ChildItem -Path $globs -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)) {
+        & $add $item.FullName
+    }
+    foreach ($python in $candidates) {
+        try {
+            $global:LASTEXITCODE = 1
+            & $python -c 'import os, sys; sys.exit(ord(os.sep) != 92 or sys.version_info < (3, 8))' 2>$null
+            if ($LASTEXITCODE -eq 0) { return $python }
+        } catch {}
     }
 }
 
