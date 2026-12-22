@@ -1,7 +1,7 @@
 """Download and unpack the compilers and libraries the build needs.
 
     python scripts/setup-deps.py [--sdk TW|RA3|all] [--no-rtm] [--cache DIR] [--dest DIR]
-                                 [--keep-downloads|--delete-downloads]
+                                 [--keep-downloads|--delete-downloads] [--insecure]
 
 Everything comes from archive.org, is checked against a pinned SHA-256 and is unpacked with what
 Windows has. Nothing is installed: no elevation, no registry entries, nothing outside the
@@ -24,6 +24,7 @@ import mmap
 import os
 import re
 import shutil
+import ssl
 import struct
 import subprocess
 import sys
@@ -38,6 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEM = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'
+CURL = SYSTEM / 'curl.exe'
 
 Archive = namedtuple('Archive', 'name url size sha256')
 ARCHIVE_ORG = 'https://archive.org/download/'
@@ -70,9 +72,40 @@ SEGMENT = 4 << 20
 BLOCK = 1 << 20
 TRIES = 6
 BROKEN = (OSError, http.client.HTTPException)  # what a lost connection raises
+SSL_CONTEXT = None
+INSECURE = False
+USE_CURL = False
 
 
 # Downloads
+
+def build_ssl_context(insecure=False):
+    """TLS context for urllib: honours Windows' ROOT and CA certificate stores even when
+    SSL_CERT_FILE is overridden."""
+    ctx = ssl.create_default_context()
+    if insecure:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    pems = []
+    for store in ('ROOT', 'CA'):
+        try:
+            for cert, encoding, trust in ssl.enum_certificates(store):
+                if encoding == 'x509_asn' and (trust is True or ssl.Purpose.SERVER_AUTH.oid in trust):
+                    pems.append(ssl.DER_cert_to_PEM_cert(cert))
+        except OSError:
+            pass
+    if pems:
+        try:
+            ctx.load_verify_locations(cadata='\n'.join(pems))
+        except ssl.SSLError:
+            pass
+    return ctx
+
+
+def is_ssl_error(error):
+    return isinstance(error, ssl.SSLError) or isinstance(getattr(error, 'reason', None), ssl.SSLError)
+
 
 class Progress:
     """Prints how far a download is, a line for every tenth of it."""
@@ -100,13 +133,13 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def fetch(url, file, start, end, progress, stopped):
-    """Write the bytes start to end of url to their place in file, continuing after an error."""
+def fetch_urllib(url, file, start, end, progress, stopped):
+    """Write the bytes start to end of url to their place in file via Python urllib."""
     failures = 0
     while start < end:
         try:
             request = urllib.request.Request(url, headers={'Range': f'bytes={start}-{end - 1}'})
-            with urllib.request.urlopen(request, timeout=60) as response, open(file, 'r+b') as target:
+            with urllib.request.urlopen(request, timeout=60, context=SSL_CONTEXT) as response, open(file, 'r+b') as target:
                 if response.status != 206:
                     raise NotImplementedError('the server does not send parts of a file')
                 target.seek(start)
@@ -119,13 +152,62 @@ def fetch(url, file, start, end, progress, stopped):
                     target.write(block)
                     start += len(block)
                     progress.add(len(block))
-        except BROKEN:
+        except BROKEN as error:
+            if is_ssl_error(error):
+                raise
             failures += 1
             if failures == TRIES or stopped.wait(2 * failures):
                 raise
 
 
-def fetch_segments(archive, part, state):
+def fetch_curl(url, file, start, end, progress, stopped):
+    """Write the bytes start to end of url via Windows' built-in curl (SChannel)."""
+    failures = 0
+    while start < end:
+        command = [str(CURL), '-sSfL', '--ssl-no-revoke', '--connect-timeout', '30', '--max-time', '180',
+                   '-r', f'{start}-{end - 1}']
+        if INSECURE:
+            command.append('--insecure')
+        command.append(url)
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        wrote = 0
+        try:
+            with open(file, 'r+b') as target:
+                target.seek(start)
+                while start < end:
+                    block = proc.stdout.read(min(1 << 16, end - start))
+                    if not block:
+                        break
+                    if stopped.is_set():
+                        proc.kill()
+                        raise InterruptedError('the download was stopped')
+                    target.write(block)
+                    start += len(block)
+                    wrote += len(block)
+                    progress.add(len(block))
+            stderr = proc.stderr.read().decode('utf-8', 'replace').strip()
+            code = proc.wait()
+            if code != 0 or start < end:
+                # 35/60/77: TLS handshake or certificate error, do not spin retrying
+                if code in (35, 60, 77):
+                    raise ssl.SSLError(stderr or f'curl SSL error ({code})')
+                raise OSError(stderr or f'curl failed ({code}) after {wrote} bytes')
+        except BROKEN as error:
+            proc.kill()
+            proc.wait()
+            if is_ssl_error(error):
+                raise
+            failures += 1
+            if failures == TRIES or stopped.wait(2 * failures):
+                raise
+        finally:
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+
+
+def fetch_segments(archive, part, state, use_curl=False):
     """Download an archive with parallel requests. The segments done are noted in the file state."""
     done = set(json.loads(state.read_text())) if part.is_file() and state.is_file() else set()
     with open(part, 'ab') as file:
@@ -134,12 +216,13 @@ def fetch_segments(archive, part, state):
     size = lambda index: min(SEGMENT, archive.size - index * SEGMENT)
     progress = Progress(archive.name, archive.size, sum(map(size, done)))
     noting, stopped = threading.Lock(), threading.Event()
+    worker = fetch_curl if use_curl else fetch_urllib
 
     def segment(index):
         if stopped.is_set():
             return
         start = index * SEGMENT
-        fetch(archive.url, part, start, start + size(index), progress, stopped)
+        worker(archive.url, part, start, start + size(index), progress, stopped)
         with noting:
             done.add(index)
             state.write_text(json.dumps(sorted(done)))
@@ -152,26 +235,43 @@ def fetch_segments(archive, part, state):
             raise
 
 
-def fetch_whole(archive, file):
-    """Download an archive with one request, for when requests for parts of it fail."""
+def fetch_whole_urllib(archive, file):
+    """Download an archive with one urllib request."""
     for attempt in range(1, TRIES + 1):
         try:
             progress = Progress(archive.name, archive.size, 0)
-            with urllib.request.urlopen(archive.url, timeout=60) as response, open(file, 'wb') as target:
+            with urllib.request.urlopen(archive.url, timeout=60, context=SSL_CONTEXT) as response, open(file, 'wb') as target:
                 for block in iter(lambda: response.read(1 << 16), b''):
                     target.write(block)
                     progress.add(len(block))
             if file.stat().st_size != archive.size:
                 raise OSError('the connection was closed early')
             return
-        except BROKEN:
-            if attempt == TRIES:
+        except BROKEN as error:
+            if is_ssl_error(error) or attempt == TRIES:
                 raise
             time.sleep(5 * attempt)
 
 
+def fetch_whole_curl(archive, file):
+    """Download an archive with one Windows curl (SChannel) request, with resume."""
+    command = [str(CURL), '-fL', '--ssl-no-revoke', '--connect-timeout', '30', '--retry', str(TRIES),
+               '-C', '-', '-o', str(file)]
+    if INSECURE:
+        command.append('--insecure')
+    command.append(archive.url)
+    done = subprocess.run(command)
+    if done.returncode != 0:
+        if done.returncode in (35, 60, 77):
+            raise ssl.SSLError(f'curl SSL verification failed ({done.returncode})')
+        raise OSError(f'curl failed ({done.returncode})')
+    if not file.is_file() or file.stat().st_size != archive.size:
+        raise OSError('the download was incomplete')
+
+
 def download(archive, cache):
     """The archive's file in the cache, downloaded if it is not there, with its hash checked."""
+    global USE_CURL
     path = cache / archive.name
     if path.is_file():
         if path.stat().st_size == archive.size and sha256(path) == archive.sha256:
@@ -183,16 +283,35 @@ def download(archive, cache):
     part, state, whole = (cache / (archive.name + suffix) for suffix in ('.part', '.state', '.whole'))
     complete = part
     try:
-        fetch_segments(archive, part, state)
+        fetch_segments(archive, part, state, use_curl=USE_CURL)
     except (*BROKEN, NotImplementedError) as error:
-        print(f'  {archive.name}: {error}; trying one plain download', flush=True)
-        complete = whole
-        try:
-            fetch_whole(archive, whole)
-        except BROKEN as second:
-            whole.unlink(missing_ok=True)
-            sys.exit(f'{archive.name} could not be downloaded from {archive.url}: {second}\n'
-                     'Run this script again to continue.')
+        if is_ssl_error(error) and not USE_CURL and CURL.is_file():
+            print(f'  {archive.name}: Python SSL verification failed ({error}); switching to Windows curl', flush=True)
+            USE_CURL = True
+            try:
+                fetch_segments(archive, part, state, use_curl=True)
+                error = None
+            except (*BROKEN, NotImplementedError) as curl_error:
+                error = curl_error
+        if error is not None:
+            print(f'  {archive.name}: {error}; trying one plain download', flush=True)
+            complete = whole
+            try:
+                (fetch_whole_curl if (USE_CURL and CURL.is_file()) else fetch_whole_urllib)(archive, whole)
+            except BROKEN as second:
+                if is_ssl_error(second) and not USE_CURL and CURL.is_file():
+                    USE_CURL = True
+                    try:
+                        fetch_whole_curl(archive, whole)
+                        second = None
+                    except BROKEN as third:
+                        second = third
+                if second is not None:
+                    whole.unlink(missing_ok=True)
+                    hint = ('\nIf an antivirus or proxy is intercepting HTTPS, re-run with --insecure '
+                            '(or -Insecure in build.ps1); downloads are still verified by SHA-256.'
+                            if is_ssl_error(second) else '\nRun this script again to continue.')
+                    sys.exit(f'{archive.name} could not be downloaded from {archive.url}: {second}{hint}')
     found = sha256(complete)
     if found == archive.sha256:
         complete.replace(path)
@@ -459,9 +578,14 @@ def main():
     keep = parser.add_mutually_exclusive_group()
     keep.add_argument('--keep-downloads', dest='keep', action='store_true', default=True, help='keep the archives (default)')
     keep.add_argument('--delete-downloads', dest='keep', action='store_false', help='delete the archives once unpacked')
+    parser.add_argument('--insecure', action='store_true',
+                        help='skip TLS certificate verification (downloads are still checked by SHA-256)')
     options = parser.parse_args()
     if os.name != 'nt':
         sys.exit('The build and its compilers run on Windows only.')
+    global SSL_CONTEXT, INSECURE
+    INSECURE = options.insecure
+    SSL_CONTEXT = build_ssl_context(insecure=options.insecure)
     dest = options.dest.resolve()
     cache = (options.cache or dest / '.downloads').resolve()
 

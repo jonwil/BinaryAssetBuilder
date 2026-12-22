@@ -43,6 +43,9 @@
 .PARAMETER DeleteDownloads
     Delete the downloaded archives after unpacking them.
 
+.PARAMETER Insecure
+    Skip TLS certificate verification when downloading (archives are still checked by SHA-256).
+
 .PARAMETER PackageRelease
     Pack the built tools into release\BinaryAssetBuilder-TW.zip and release\BinaryAssetBuilder-RA3.zip.
 #>
@@ -59,6 +62,7 @@ param(
     [switch]$SkipPrerequisites,
     [switch]$SkipSetup,
     [switch]$DeleteDownloads,
+    [switch]$Insecure,
     [switch]$PackageRelease
 )
 
@@ -174,6 +178,7 @@ if (-not $SkipSetup) {
     $arguments = @('--sdk', $Sdk)
     if ($NoRtm) { $arguments += '--no-rtm' }
     if ($DeleteDownloads) { $arguments += '--delete-downloads' }
+    if ($Insecure) { $arguments += '--insecure' }
     if ($Cache) { $arguments += '--cache', (Resolve-Folder $Cache) }
     Invoke-Script 'setup-deps.py' $arguments
 }
