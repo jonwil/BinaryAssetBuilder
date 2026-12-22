@@ -1,0 +1,17 @@
+* text=auto
+
+# The tools' sources and projects are Windows files
+source/** text eol=crlf
+
+# The generated half, with the line endings the generator writes
+generated/** text eol=lf
+generated/*/SageBinaryData/** text eol=crlf
+
+# Third-party files, byte for byte as published
+third_party/** -text
+
+*.lib -text
+*.dll -text
+*.exe -text
+*.xz -text
+*.zip -text

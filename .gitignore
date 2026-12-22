@@ -1,0 +1,17 @@
+# Unpacked compilers, build output and packaged tools
+toolchain/
+out/
+release/
+.build/
+
+# Visual Studio
+*.obj
+*.pdb
+*.idb
+*.ncb
+*.suo
+*.user
+
+# Python
+__pycache__/
+*.pyc
