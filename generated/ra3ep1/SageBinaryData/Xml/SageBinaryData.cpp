@@ -79,7 +79,7 @@ namespace SageBinaryData
 	const char *AnimationSoundSettings::TypeName = "AnimationSoundSettings";
 	const uint32_t AnimationSoundSettings::TypeHash = 0xBCF803D4;
 	const char *GameDependencyType::TypeName = "GameDependencyType";
-	const uint32_t GameDependencyType::TypeHash = 0x00000000;		///< not known
+	const uint32_t GameDependencyType::TypeHash = 0x57206429;
 	const char *AudioFile::TypeName = "AudioFile";
 	const uint32_t AudioFile::TypeHash = 0x53C81E47;
 	const char *AudioVolumeSliderMultiplier::TypeName = "AudioVolumeSliderMultiplier";
@@ -561,7 +561,7 @@ namespace SageBinaryData
 	const char *UpgradeTemplate::TypeName = "UpgradeTemplate";
 	const uint32_t UpgradeTemplate::TypeHash = 0x5D55CE2C;
 	const char *ArmorListType::TypeName = "ArmorListType";
-	const uint32_t ArmorListType::TypeHash = 0x00000000;		///< not known
+	const uint32_t ArmorListType::TypeHash = 0xBFFA8279;
 	const char *ArmorTemplate::TypeName = "ArmorTemplate";
 	const uint32_t ArmorTemplate::TypeHash = 0xA0E237D8;
 	const char *CampaignAICommander::TypeName = "CampaignAICommander";

@@ -69,7 +69,7 @@ namespace SageBinaryData
 	const char *ObjectFilter::TypeName = "ObjectFilter";
 	const uint32_t ObjectFilter::TypeHash = 0xE6BF305C;
 	const char *GameDependencyType::TypeName = "GameDependencyType";
-	const uint32_t GameDependencyType::TypeHash = 0x00000000;		///< not known
+	const uint32_t GameDependencyType::TypeHash = 0x57206429;
 	const char *DynamicsShapeType::TypeName = "DynamicsShapeType";
 	const uint32_t DynamicsShapeType::TypeHash = 0xC40E45C0;
 	const char *DynamicsSphereShapeType::TypeName = "DynamicsSphereShapeType";
@@ -257,7 +257,7 @@ namespace SageBinaryData
 	const char *SpecialPowerTemplate::TypeName = "SpecialPowerTemplate";
 	const uint32_t SpecialPowerTemplate::TypeHash = 0xC0E5F6D0;
 	const char *ArmorListType::TypeName = "ArmorListType";
-	const uint32_t ArmorListType::TypeHash = 0x00000000;		///< not known
+	const uint32_t ArmorListType::TypeHash = 0xBFFA8279;
 	const char *ArmorTemplate::TypeName = "ArmorTemplate";
 	const uint32_t ArmorTemplate::TypeHash = 0xA0E237D8;
 	const char *InvisibilityTemplate::TypeName = "InvisibilityTemplate";

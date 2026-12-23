@@ -69,7 +69,7 @@ namespace SageBinaryData
 	const char *ObjectFilter::TypeName = "ObjectFilter";
 	const uint32_t ObjectFilter::TypeHash = 0x13BCCC82;
 	const char *GameDependencyType::TypeName = "GameDependencyType";
-	const uint32_t GameDependencyType::TypeHash = 0x00000000;		///< not known
+	const uint32_t GameDependencyType::TypeHash = 0xAE8BC334;
 	const char *DynamicsShapeType::TypeName = "DynamicsShapeType";
 	const uint32_t DynamicsShapeType::TypeHash = 0xC40E45C0;
 	const char *DynamicsSphereShapeType::TypeName = "DynamicsSphereShapeType";

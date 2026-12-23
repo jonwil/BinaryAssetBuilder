@@ -11,7 +11,7 @@
 namespace SageBinaryData
 {
 	const char *AudioFileRuntime::TypeName = "AudioFileRuntime";
-	const uint32_t AudioFileRuntime::TypeHash = 0x00000000;		///< not known
+	const uint32_t AudioFileRuntime::TypeHash = 0xD4F79166;
 	const char *PathMusicMapRuntime::TypeName = "PathMusicMapRuntime";
 	const uint32_t PathMusicMapRuntime::TypeHash = 0x1151699C;
 	const char *Color3f::TypeName = "Color3f";
@@ -75,7 +75,7 @@ namespace SageBinaryData
 	const char *PathMusicEventSet::TypeName = "PathMusicEventSet";
 	const uint32_t PathMusicEventSet::TypeHash = 0x62094424;
 	const char *AudioMixerRuntime::TypeName = "AudioMixerRuntime";
-	const uint32_t AudioMixerRuntime::TypeHash = 0x00000000;		///< not known
+	const uint32_t AudioMixerRuntime::TypeHash = 0x17356009;
 	const char *AudioMixer::TypeName = "AudioMixer";
 	const uint32_t AudioMixer::TypeHash = 0xC67BA73A;
 	const char *AudioMixerSnapshot::TypeName = "AudioMixerSnapshot";
