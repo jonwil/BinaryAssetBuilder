@@ -50,7 +50,7 @@
     Pack the built tools into release\BinaryAssetBuilder-TW.zip and release\BinaryAssetBuilder-RA3.zip.
 #>
 param(
-    [ValidateSet('TW', 'RA3', 'all')]
+    [ValidateSet('TW', 'KW', 'RA3', 'RA3EP1', 'TT', 'all')]
     [string]$Sdk = 'all',
     [string[]]$Assembly = @(),
     [string]$Out,
@@ -67,7 +67,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Sdk = switch ($Sdk.ToLowerInvariant()) { 'tw' { 'TW' } 'ra3' { 'RA3' } default { 'all' } }
+$Sdk = switch ($Sdk.ToLowerInvariant()) {
+    'tw'     { 'TW' }
+    'kw'     { 'KW' }
+    'ra3'    { 'RA3' }
+    'ra3ep1' { 'RA3EP1' }
+    'tt'     { 'TT' }
+    default  { 'all' }
+}
 # powershell -File passes "A,B" as one string.
 $Assembly = @($Assembly | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($PackageRelease -and $Assembly.Count -gt 0) {
@@ -195,7 +202,7 @@ Invoke-Script 'build.py' $arguments
 if ($PackageRelease) {
     Write-Step 'Release'
     New-Item -ItemType Directory -Force -Path $Release | Out-Null
-    foreach ($name in @('TW', 'RA3') | Where-Object { $Sdk -in 'all', $_ }) {
+    foreach ($name in @('TW', 'KW', 'RA3', 'RA3EP1', 'TT') | Where-Object { $Sdk -in 'all', $_ }) {
         $zip = Join-Path $Release "BinaryAssetBuilder-$name.zip"
         $files = Get-ChildItem -LiteralPath (Join-Path $Target $name) -File | Where-Object { $_.Extension -in '.exe', '.dll', '.config', '.txt' }
         Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip -CompressionLevel Optimal -Force

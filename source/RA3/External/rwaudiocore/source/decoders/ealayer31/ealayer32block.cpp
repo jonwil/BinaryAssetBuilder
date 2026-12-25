@@ -1,5 +1,6 @@
 #include "ealayer32block.h"
 #include <endian.h>
+#include <string.h>
 
 namespace rw
 {
@@ -62,6 +63,71 @@ int EaLayer32Block::Read( void *pData )
 		mGranuleSize = blockSize - HEADER_PEEK_BLOCK_SIZE_BYTES;
 		mGranuleOffset = HEADER_PEEK_BLOCK_SIZE_BYTES;
 	}
+	return blockSize;
+}
+
+int EaLayer32Block::Write(void* pOutputBuffer, void* pGranule, int granuleSize, float* pPcmData0, float* pPcmData1, int pcmSamples, int numChannels, BlockOffsetMode blockOffsetMode, int offsetSamples, System* pSystem)
+{
+	int headerSize = 2;
+	int headerFlag = 0;
+	int channelFlag = ((numChannels - 1) & 1) << 14;
+
+	if (pcmSamples != 0 || offsetSamples != 0)
+	{
+		headerSize = 6;
+		headerFlag = 0x8000;
+	}
+
+	int pcmDataSize = pcmSamples * numChannels * static_cast<int>(sizeof(short));
+	int blockSize = headerSize + granuleSize + pcmDataSize;
+	unsigned char* pWrite = reinterpret_cast<unsigned char*>(pOutputBuffer);
+	short headerField = static_cast<short>(headerFlag | channelFlag | blockSize);
+	ENDIAN::FromBig(*reinterpret_cast<short*>(pWrite), headerField);
+	pWrite += sizeof(headerField);
+
+	if (headerFlag != 0)
+	{
+		int extHeader = (blockOffsetMode << 30) | (offsetSamples << 20) | (pcmSamples << 10) | granuleSize;
+		ENDIAN::FromBig(*reinterpret_cast<int*>(pWrite), extHeader);
+		pWrite += sizeof(extHeader);
+	}
+
+	if (0 < granuleSize)
+	{
+		memcpy(reinterpret_cast<void*>(pWrite), pGranule, static_cast<size_t>(granuleSize));
+		pWrite += granuleSize;
+	}
+
+	for (int i = 0; i < pcmSamples; i++)
+	{
+		short value0 = static_cast<short>(pPcmData0[i]);
+		short* pDst0 = reinterpret_cast<short*>(pWrite);
+		ENDIAN::FromBig(*pDst0, value0);
+		pWrite += sizeof(short);
+
+		if (numChannels == 2)
+		{
+			short value1 = static_cast<short>(pPcmData1[i]);
+			short* pDst1 = reinterpret_cast<short*>(pWrite);
+			ENDIAN::FromBig(*pDst1, value1);
+			pWrite += sizeof(short);
+		}
+	}
+
+	return blockSize;
+}
+
+int EaLayer32Block::CalcSize(int granuleSize, int pcmSamples, int numChannels, int offsetSamples)
+{
+	int headerSize = 2;
+
+	if (pcmSamples != 0 || offsetSamples != 0)
+	{
+		headerSize = 2 + 4;
+	}
+
+	int pcmDataSize = pcmSamples * numChannels * static_cast<int>(sizeof(short));
+	int blockSize = headerSize + granuleSize + pcmDataSize;
 	return blockSize;
 }
 

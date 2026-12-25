@@ -21,6 +21,7 @@ class EaLayer32Block
 {
 public:
 	static const int MAX_BLOCK_SIZE_SAMPLES = 576;
+	static const int MAX_BLOCK_SIZE_BYTES = 3 * 1024;
 	static const int HEADER_PEEK_BLOCK_SIZE_BYTES = 2;
 
 	static int ReadBlockSize( void *pData )
@@ -28,6 +29,9 @@ public:
 		unsigned char *pHeader = ( unsigned char * )pData;
 		return ( ( pHeader[0] << 8 ) | pHeader[1] ) & 0xfff;
 	}
+
+	static int CalcSize(int granuleSize, int pcmSamples, int numChannels, int offsetSamples);
+	static int Write(void* pOutputBuffer, void* pGranule, int granuleSize, float* pPcmData0, float* pPcmData1, int pcmSamples, int numChannels, BlockOffsetMode blockOffsetMode, int offsetSamples, System* pSystem);
 
 	int Read( void *pData );
 	int GetUsableSamples();

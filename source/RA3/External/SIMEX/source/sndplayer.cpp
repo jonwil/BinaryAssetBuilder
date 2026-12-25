@@ -305,17 +305,10 @@ int AboutSndPlayer( SABOUT *about )
 	about->exportsamplereps[1] = SIMEX_S16B_INT;
 	about->exportsamplereps[2] = SIMEX_EAXMA;
 	about->exportsamplereps[3] = SIMEX_GCADPCM;
-	if ( simexgplcodeavailable )
-	{
-		about->exportsamplereps[4] = SIMEX_EALAYER3_INT;
-		about->exportsamplereps[5] = SIMEX_EALAYER3PCM_INT;
-		about->exportsamplereps[6] = SIMEX_EALAYER3SPIKE_INT;
-		about->exportsamplereps[7] = -1;
-	}
-	else
-	{
-		about->exportsamplereps[4] = -1;
-	}
+	about->exportsamplereps[4] = SIMEX_EALAYER3_INT;
+	about->exportsamplereps[5] = SIMEX_EALAYER3PCM_INT;
+	about->exportsamplereps[6] = SIMEX_EALAYER3SPIKE_INT;
+	about->exportsamplereps[7] = -1;
 	about->Unknown040 = 1;
 	about->Unknown044 = 1;
 	about->maxchannels = 64;

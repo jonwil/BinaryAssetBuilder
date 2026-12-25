@@ -1,6 +1,6 @@
-"""Build BinaryAssetBuilder and its plugins for Tiberium Wars (TW) and Red Alert 3 (RA3).
+"""Build BinaryAssetBuilder and its plugins for Tiberium Wars (TW), Kane's Wrath (KW), Red Alert 3 (RA3), Uprising (RA3EP1) and Tiberian Twilight (TT).
 
-    python scripts/build.py [--sdk TW|RA3|all] [--assembly NAME ...] [--out DIR]
+    python scripts/build.py [--sdk TW|KW|RA3|RA3EP1|TT|all] [--assembly NAME ...] [--out DIR]
                             [--sp1-only] [--debug] [--clean]
 
 The C# assemblies are compiled with the compiler of Windows' .NET Framework 2.0, the C++/CLI ones
@@ -11,11 +11,11 @@ scripts/setup-deps.py puts the compilers and libraries in toolchain/. These envi
 name other folders:
 
     VS80        Visual C++ 2005 with Service Pack 1 (the folder that holds Vc7, Common7 and SDK)
-    VS80RTM     its first release, for TW's native libraries
+    VS80RTM     its first release, for TW/KW's native libraries
     PSDK        the Platform SDK
     NETFX20     .NET Framework 2.0 reference assemblies (2.0.50727.42 and 2.0.50727.832)
-    XDK         the Xbox 360 SDK's Windows headers and libraries for TW
-    XDK7645     the same for RA3
+    XDK         the Xbox 360 SDK's Windows headers and libraries for TW and KW
+    XDK7645     the same for RA3, RA3EP1 and TT
     NVDXT       NVIDIA's DXT library
     QUICKTIME   the QuickTime 4.1.2 SDK
 """
@@ -68,7 +68,51 @@ ASSEMBLIES = {
         cpp('BinaryAssetBuilder.TextureCompiler', CORE, HASH, uses=['NVDXT', 'XDK']),
         cpp('BinaryAssetBuilder.AudioCompiler', CORE, HASH),
     ],
+    'KW': [
+        cpp(HASH),
+        cpp(UTILITY),
+        csharp(CORE, HASH, UTILITY, platform='x86'),
+        csharp('BinaryAssetBuilder.ExpressionEval', CORE, 'antlr.runtime', platform='x86'),
+        csharp('BinaryAssetBuilder.GameDataVerifier', CORE, platform='x86'),
+        csharp('BinaryAssetBuilder', CORE, platform='x86'),
+        cpp('BinaryAssetBuilder.XmlCompiler', CORE, HASH, uses=['XDK_HEADERS']),
+        cpp('BinaryAssetBuilder.W3XCompiler', CORE, HASH),
+        cpp('BinaryAssetBuilder.TextureCompiler', CORE, HASH, uses=['NVDXT', 'XDK']),
+        cpp('BinaryAssetBuilder.AudioCompiler', CORE, HASH),
+    ],
     'RA3': [
+        cpp(HASH),
+        cpp(UTILITY),
+        csharp(METRICS, platform='anycpu'),
+        csharp(REMOTE, platform='anycpu'),
+        csharp(CORE, HASH, UTILITY, METRICS, platform='anycpu'),
+        csharp('BinaryAssetBuilder.ExpressionEval', CORE, 'antlr.runtime', platform='anycpu'),
+        csharp('BinaryAssetBuilder.GameDataVerifier', CORE, platform='anycpu'),
+        # Built as x86 (EA shipped AnyCPU, which fails on 64-bit Windows when loading the 32-bit plugins).
+        csharp('BinaryAssetBuilder', CORE, METRICS, REMOTE, platform='x86'),
+        cpp('BinaryAssetBuilder.XmlCompiler', CORE, HASH, METRICS),
+        cpp('BinaryAssetBuilder.W3XCompiler', CORE, HASH, METRICS, uses=['XDK7645_HEADERS']),
+        cpp('BinaryAssetBuilder.TextureCompiler', CORE, HASH, METRICS, uses=['NVDXT', 'XDK7645']),
+        cpp('BinaryAssetBuilder.AudioCompiler', CORE, HASH, METRICS),
+        cpp('BinaryAssetBuilder.Tokenizer', CORE, HASH, METRICS),
+    ],
+    'RA3EP1': [
+        cpp(HASH),
+        cpp(UTILITY),
+        csharp(METRICS, platform='anycpu'),
+        csharp(REMOTE, platform='anycpu'),
+        csharp(CORE, HASH, UTILITY, METRICS, platform='anycpu'),
+        csharp('BinaryAssetBuilder.ExpressionEval', CORE, 'antlr.runtime', platform='anycpu'),
+        csharp('BinaryAssetBuilder.GameDataVerifier', CORE, platform='anycpu'),
+        # Built as x86 (EA shipped AnyCPU, which fails on 64-bit Windows when loading the 32-bit plugins).
+        csharp('BinaryAssetBuilder', CORE, METRICS, REMOTE, platform='x86'),
+        cpp('BinaryAssetBuilder.XmlCompiler', CORE, HASH, METRICS),
+        cpp('BinaryAssetBuilder.W3XCompiler', CORE, HASH, METRICS, uses=['XDK7645_HEADERS']),
+        cpp('BinaryAssetBuilder.TextureCompiler', CORE, HASH, METRICS, uses=['NVDXT', 'XDK7645']),
+        cpp('BinaryAssetBuilder.AudioCompiler', CORE, HASH, METRICS),
+        cpp('BinaryAssetBuilder.Tokenizer', CORE, HASH, METRICS),
+    ],
+    'TT': [
         cpp(HASH),
         cpp(UTILITY),
         csharp(METRICS, platform='anycpu'),
@@ -91,10 +135,17 @@ SUPPLIED = ['antlr.runtime.dll', 'Mvp.Xml.dll', 'LICENSE.ANTLR.txt', 'LICENSE.Mv
 
 # The options each game's C++/CLI was compiled with: TW's is not optimised, RA3's is. /Z7 is /Zi
 # without a separate file, and leaves __FILE__ relative.
-CLR_FLAGS = {'TW': ['/Od', '/Ob1', '/Oi', '/Os', '/GF', '/DNDEBUG', '/Z7'],
-             'RA3': ['/O2', '/D_SECURE_SCL=0', '/Zc:wchar_t-', '/GS-', '/DNDEBUG', '/Z7']}
+TW_CLR = ['/Od', '/Ob1', '/Oi', '/Os', '/GF', '/DNDEBUG', '/Z7']
+RA3_CLR = ['/O2', '/D_SECURE_SCL=0', '/Zc:wchar_t-', '/GS-', '/DNDEBUG', '/Z7']
+CLR_FLAGS = {'TW': TW_CLR, 'KW': TW_CLR, 'RA3': RA3_CLR, 'RA3EP1': RA3_CLR, 'TT': RA3_CLR}
 CLR_REFERENCES = ['System.Data.dll', 'System.dll', 'System.Xml.dll']
-NETFX_RELEASES = {'TW': '2.0.50727.42', 'RA3': '2.0.50727.832'}
+NETFX_RELEASES = {
+    'TW': '2.0.50727.42',
+    'KW': '2.0.50727.42',
+    'RA3': '2.0.50727.832',
+    'RA3EP1': '2.0.50727.832',
+    'TT': '2.0.50727.832',
+}
 NETFX_ARCHIVE = ROOT / 'third_party' / 'netfx20' / 'netfx20.tar.xz'
 NETFX_HELPERS = ('alink.dll', '1033/alinkui.dll', 'diasymreader.dll', 'mscorjit.dll', 'mscorpe.dll',
                  'mscorrc.dll', 'mscorsn.dll', 'mscorwks.dll')
@@ -332,11 +383,11 @@ class Builder:
         self.libraries = {}
         # Only TW's native libraries were compiled with the first release of Visual C++ 2005.
         self.native_variable = 'VS80'
-        if sdk == 'TW' and not sp1_only:
+        if sdk in ('TW', 'KW') and not sp1_only:
             if available('VS80RTM'):
                 self.native_variable = 'VS80RTM'
             else:
-                print('TW: no Visual C++ 2005 without Service Pack 1, so Service Pack 1 compiles the native libraries too.\n'
+                print('TW/KW: no Visual C++ 2005 without Service Pack 1, so Service Pack 1 compiles the native libraries too.\n'
                       '    The first release is only needed to reproduce the original code of rwaudiocore byte for byte.')
 
     def file(self, name):
@@ -423,7 +474,7 @@ class Builder:
             target = work / 'obj' / (file.stem + '.obj')
             objects.append(target)
             jobs.append(([compiler, response(target.with_suffix('.rsp'), [
-                '/nologo', '/clr', '/c', '/MD', '/W0', *flags, *includes, *references, f'/Fo{relative(target)}', relative(file)])], env))
+                '/nologo', '/clr', '/bigobj', '/c', '/MD', '/W0', *flags, *includes, *references, f'/Fo{relative(target)}', relative(file)])], env))
         compile_all(jobs)
         run([linker, response(work / 'link.rsp', [
             '/nologo', *LINK_FLAGS, f'/OUT:{relative(made)}', f'/PDB:{relative(made.with_suffix(".pdb"))}', '/PDBALTPATH:%_PDB%',
@@ -437,7 +488,9 @@ class Builder:
         libraries = [library for library in linked.values() if library]
         if 'SIMEX' in linked:
             libraries.insert(libraries.index(linked['SIMEX']) + 1, folder('QUICKTIME') / 'Libraries' / 'qtmlClient.lib')
-            if self.sdk == 'RA3':
+            if self.sdk in ('TW', 'KW'):
+                libraries.append(folder('XDK') / 'lib' / 'win32' / 'vs2005' / 'xmaencoder.lib')
+            else:
                 libraries.append(folder('XDK7645') / 'lib' / 'win32' / 'vs2005' / 'xmaencoder.lib')
             libraries += SYSTEM_LIBRARIES
         return libraries
@@ -494,11 +547,11 @@ def selected(sdk, names, builder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--sdk', choices=['TW', 'RA3', 'all'], default='all', help='the tools to build (default: all)')
+    parser.add_argument('--sdk', choices=['TW', 'KW', 'RA3', 'RA3EP1', 'TT', 'all'], default='all', help='the tools to build (default: all)')
     parser.add_argument('--assembly', nargs='+', default=[], metavar='NAME',
                         help='build only these, and what they reference that is not built yet')
     parser.add_argument('--out', type=Path, default=ROOT / 'out', metavar='DIR', help='folder for the tools (default: out)')
-    parser.add_argument('--sp1-only', action='store_true', help='compile TW\'s native libraries with Service Pack 1 as well')
+    parser.add_argument('--sp1-only', action='store_true', help='compile TW/KW\'s native libraries with Service Pack 1 as well')
     parser.add_argument('--debug', action='store_true', help='compile without optimisation and keep the debug information')
     parser.add_argument('--clean', action='store_true', help='remove the previous build first')
     arguments = parser.parse_args()

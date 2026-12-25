@@ -4,6 +4,7 @@
 #include <rw/audio/core.h>
 #include <eathread/eathread_mutex.h>
 #include <simex.h>
+#include <rw/audio/core/encealayer31.h>
 
 using namespace System;
 using namespace System::IO;
@@ -312,6 +313,7 @@ public:
 			encoderRegistry->RegisterAllEncoders();
 			rw::audio::core::DecoderRegistry *decoderRegistry = m_sndSystem->GetDecoderRegistry();
 			decoderRegistry->RegisterAllDecoders();
+			encoderRegistry->RegisterEncoder(rw::audio::core::EaLayer3Enc::GetEncoderDesc());
 		}
 
 		AssetBuffer ^buffer = gcnew AssetBuffer();
@@ -352,15 +354,7 @@ public:
 					compression = SIMEX_EAXMA;
 					break;
 				case SageBinaryData::XenonAudioCompressionSetting_EALAYER3:
-					{
-						static bool s_gaveMP3Warning;
-						if ( !s_gaveMP3Warning )
-						{
-							Console::WriteLine( "WARNING: MP3-style compression unavailable due to legal restrictions. Files will not be compressed" );
-							s_gaveMP3Warning = true;
-						}
-					}
-					compression = SIMEX_S16B_INT;
+					compression = SIMEX_EALAYER3_INT;
 					break;
 				default:
 					// SDK bug: the setting's address is reported, not the setting.
@@ -380,7 +374,7 @@ public:
 				}
 				else
 				{
-					compression = SIMEX_S16B_INT;
+					compression = SIMEX_EALAYER3_INT;
 				}
 			}
 			else
@@ -394,15 +388,7 @@ public:
 					compression = SIMEX_XAS_INT;
 					break;
 				case SageBinaryData::PCAudioCompressionSetting_EALAYER3:
-					{
-						static bool s_gaveMP3Warning;
-						if ( !s_gaveMP3Warning )
-						{
-							Console::WriteLine( "WARNING: MP3-style compression temporarily unavailable due to legal restrictions. Files will not be compressed" );
-							s_gaveMP3Warning = true;
-						}
-					}
-					compression = SIMEX_S16B_INT;
+					compression = SIMEX_EALAYER3_INT;
 					break;
 				default:
 					// SDK bug: the setting's address is reported, not the setting.
@@ -422,7 +408,7 @@ public:
 			}
 			else
 			{
-				compression = SIMEX_S16B_INT;
+				compression = SIMEX_EALAYER3_INT;
 			}
 		}
 		bool isStreamed;
@@ -707,7 +693,7 @@ private:
 	CoreAllocatorWrapper *m_allocator;
 	static String ^TempFilenameSuffix = "BinaryAssetBuilder.AudioCompiler.tempfile";
 	static const unsigned int RealAudioPluginVersion = 1010;
-	static const unsigned int EffectiveAudioPluginVersion = RealAudioPluginVersion + 1000000;
+	static const unsigned int EffectiveAudioPluginVersion = RealAudioPluginVersion;
 	static const unsigned int EffectiveAudioPluginVersion360 = EffectiveAudioPluginVersion + 2000000;
 };
 

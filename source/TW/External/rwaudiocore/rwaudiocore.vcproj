@@ -26,7 +26,7 @@
 				EnableIntrinsicFunctions="true"
 				FavorSizeOrSpeed="2"
 				OmitFramePointers="true"
-				AdditionalIncludeDirectories=".\include;..\rwstdc\include;..\EAThread\include;..\coreallocator\include"
+				AdditionalIncludeDirectories=".\include;..\rwstdc\include;..\EAThread\include;..\coreallocator\include;.\source\lame396"
 				PreprocessorDefinitions="NDEBUG"
 				StringPooling="true"
 				ExceptionHandling="0"
@@ -57,59 +57,11 @@
 			Filter="cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx"
 			>
 			<File
+				RelativePath=".\source\lame396\bitstream.cpp"
+				>
+			</File>
+			<File
 				RelativePath=".\source\collection.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\system.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\timermanager.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\registeralldecoders.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\registerallencoders.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\stackallocator.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\encoderregistry.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoderregistry.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\pluginregistry.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\voice.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\pcm16bigdec.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\xasdec.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\xas1dec.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\declayer3.cpp"
 				>
 			</File>
 			<File
@@ -121,67 +73,39 @@
 				>
 			</File>
 			<File
-				RelativePath=".\source\pcm16bigenc.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\xas1enc.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\samplebuffer.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\plugin.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\pc\xas1dec_pc.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpegl3base.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpeg.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\pc\scalesamples_pc.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpegprocess.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpegl3baseprocess.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpeghufftables.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpegpoly_mmx.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer31\mpegpoly_c.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer30\helper_ealayer3decf.cpp"
-				>
-			</File>
-			<File
 				RelativePath=".\source\decoders\ealayer31\decealayer3process.cpp"
 				>
 			</File>
 			<File
+				RelativePath=".\source\decoders\declayer3.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoder.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoderextended.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoderregistry.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\detectcpu.cpp"
+				>
+			</File>
+			<File
 				RelativePath=".\source\decoders\ealayer31\ealayer3core.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\ealayer3coreprocess.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\encealayer31.cpp"
 				>
 			</File>
 			<File
@@ -193,19 +117,19 @@
 				>
 			</File>
 			<File
-				RelativePath=".\source\detectcpu.cpp"
+				RelativePath=".\source\encoderregistry.cpp"
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoders\ealayer30\helper_lbmpeg_ealayer3.cpp"
+				RelativePath=".\source\lame396\fft.cpp"
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoders\ealayer31\ealayer3coreprocess.cpp"
+				RelativePath=".\source\lame396\gain_analysis.cpp"
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoders\ealayer30\helper_mpegl3base.cpp"
+				RelativePath=".\source\decoders\ealayer30\helper_ealayer3decf.cpp"
 				>
 			</File>
 			<File
@@ -213,11 +137,7 @@
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoders\ealayer30\helper_mpeghufftables.cpp"
-				>
-			</File>
-			<File
-				RelativePath=".\source\decoders\ealayer30\helper_lbmpegpoly_mmx.cpp"
+				RelativePath=".\source\decoders\ealayer30\helper_lbmpeg_ealayer3.cpp"
 				>
 			</File>
 			<File
@@ -225,11 +145,179 @@
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoderextended.cpp"
+				RelativePath=".\source\decoders\ealayer30\helper_lbmpegpoly_mmx.cpp"
 				>
 			</File>
 			<File
-				RelativePath=".\source\decoder.cpp"
+				RelativePath=".\source\decoders\ealayer30\helper_mpeghufftables.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer30\helper_mpegl3base.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\id3tag.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lame.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lameencoder.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lameversion.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\mp3toea.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpeg.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpeghufftables.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpegl3base.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpegl3baseprocess.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpegpoly_c.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpegpoly_mmx.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\decoders\ealayer31\mpegprocess.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\newmdct.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\pcm16bigdec.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\pcm16bigenc.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\plugin.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\pluginregistry.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\presets.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\psymodel.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\quantize.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\quantize_pvt.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\registeralldecoders.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\registerallencoders.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\reservoir.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\samplebuffer.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\pc\scalesamples_pc.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\set_get.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\stackallocator.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\system.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\tables.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\takehiro.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\timermanager.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\util.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\vbrquantize.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\VbrTag.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\version.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\voice.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\xas1dec.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\pc\xas1dec_pc.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\xas1enc.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\source\xasdec.cpp"
 				>
 			</File>
 		</Filter>
@@ -238,23 +326,27 @@
 			Filter="h;hpp;hxx;hm;inl;inc;xsd"
 			>
 			<File
-				RelativePath=".\include\endian.h"
+				RelativePath=".\include\rw\audio\core\private\bitgetter.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\bitstream.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\coda_ealayer30.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\collection.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\configMS.h"
 				>
 			</File>
 			<File
 				RelativePath=".\include\rw\audio\core.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\decoder.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\decoderextended.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\decoderregistry.h"
 				>
 			</File>
 			<File
@@ -270,7 +362,31 @@
 				>
 			</File>
 			<File
+				RelativePath=".\include\rw\audio\core\decoder.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\decoderextended.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\decoderregistry.h"
+				>
+			</File>
+			<File
 				RelativePath=".\include\rw\audio\core\detectcpu.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\ealayer3core.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\encealayer31.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\encoder.h"
 				>
 			</File>
 			<File
@@ -286,7 +402,119 @@
 				>
 			</File>
 			<File
+				RelativePath=".\include\endian.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\fft.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\fir64.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\extern\ftoi.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\gain.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\gain_analysis.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\gainfader.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\gpllamecmn.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\helper_lbmpeg.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\helper_lbmpeg_ealayer3.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\helper_mpegl3base.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\highpassiir2.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\id3tag.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\iir2.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\l3side.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lame-analysis.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lame.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lame_global_flags.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\lameversion.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\linklist.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\lowpassiir2.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\machine.h"
+				>
+			</File>
+			<File
 				RelativePath=".\include\rw\audio\core\mixer.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\mp3toea.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\mpeg.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\mpegcommon.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\newmdct.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\pause.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\private\pbase.h"
 				>
 			</File>
 			<File
@@ -306,23 +534,19 @@
 				>
 			</File>
 			<File
-				RelativePath=".\include\rw\audio\core\plugins\gain.h"
+				RelativePath=".\include\rw\audio\core\profiler.h"
 				>
 			</File>
 			<File
-				RelativePath=".\include\rw\audio\core\plugins\gainfader.h"
+				RelativePath=".\source\lame396\psymodel.h"
 				>
 			</File>
 			<File
-				RelativePath=".\include\rw\audio\core\plugins\highpassiir2.h"
+				RelativePath=".\source\lame396\quantize.h"
 				>
 			</File>
 			<File
-				RelativePath=".\include\rw\audio\core\plugins\lowpassiir2.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\plugins\pause.h"
+				RelativePath=".\source\lame396\quantize_pvt.h"
 				>
 			</File>
 			<File
@@ -330,75 +554,11 @@
 				>
 			</File>
 			<File
+				RelativePath=".\source\lame396\reservoir.h"
+				>
+			</File>
+			<File
 				RelativePath=".\include\rw\audio\core\plugins\route.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\plugins\send.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\plugins\sineplayer.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\plugins\submix.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\bitgetter.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\coda_ealayer30.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\collection.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\ealayer3core.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\fir64.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\helper_lbmpeg.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\helper_lbmpeg_ealayer3.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\helper_mpegl3base.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\iir2.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\linklist.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\mpeg.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\mpegcommon.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\private\pbase.h"
-				>
-			</File>
-			<File
-				RelativePath=".\include\rw\audio\core\profiler.h"
 				>
 			</File>
 			<File
@@ -410,7 +570,23 @@
 				>
 			</File>
 			<File
+				RelativePath=".\include\rw\audio\core\plugins\send.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\set_get.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\sineplayer.h"
+				>
+			</File>
+			<File
 				RelativePath=".\include\rw\audio\core\stackallocator.h"
+				>
+			</File>
+			<File
+				RelativePath=".\include\rw\audio\core\plugins\submix.h"
 				>
 			</File>
 			<File
@@ -418,7 +594,23 @@
 				>
 			</File>
 			<File
+				RelativePath=".\source\lame396\tables.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\util.h"
+				>
+			</File>
+			<File
 				RelativePath=".\include\rw\audio\core\util.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\vbrquantize.h"
+				>
+			</File>
+			<File
+				RelativePath=".\source\lame396\VbrTag.h"
 				>
 			</File>
 			<File
@@ -435,10 +627,6 @@
 			</File>
 			<File
 				RelativePath=".\include\rw\audio\core\xasdec.h"
-				>
-			</File>
-			<File
-				RelativePath=".\source\extern\ftoi.h"
 				>
 			</File>
 		</Filter>

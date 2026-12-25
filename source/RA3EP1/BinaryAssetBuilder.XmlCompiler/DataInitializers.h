@@ -1,0 +1,14 @@
+#pragma once
+
+namespace DataInitializers
+{
+
+const float PI = 3.14159265359f;
+const float LOGICFRAMES_PER_SECOND = 5.0f;
+const float MSEC_PER_SECOND = 1000.0f;
+const float RADS_PER_DEGREE = PI / 180.0;
+const float LOGICFRAMES_PER_MSEC_REAL = LOGICFRAMES_PER_SECOND / MSEC_PER_SECOND;
+const float LOGICFRAMES_PER_SECONDS_REAL = LOGICFRAMES_PER_SECOND;
+const float SECONDS_PER_LOGICFRAME_REAL = 1.0 / LOGICFRAMES_PER_SECONDS_REAL;
+
+}

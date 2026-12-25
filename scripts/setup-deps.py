@@ -1,6 +1,6 @@
 """Download and unpack the compilers and libraries the build needs.
 
-    python scripts/setup-deps.py [--sdk TW|RA3|all] [--no-rtm] [--cache DIR] [--dest DIR]
+    python scripts/setup-deps.py [--sdk TW|KW|RA3|RA3EP1|TT|all] [--no-rtm] [--cache DIR] [--dest DIR]
                                  [--keep-downloads|--delete-downloads] [--insecure]
 
 Everything comes from archive.org, is checked against a pinned SHA-256 and is unpacked with what
@@ -8,9 +8,9 @@ Windows has. Nothing is installed: no elevation, no registry entries, nothing ou
 destination, the download cache and a temporary folder that is removed again.
 
     vc2005sp1   Visual C++ 2005 with Service Pack 1
-    vc2005      its first release, which TW's native libraries were compiled with
+    vc2005      its first release, which TW/KW's native libraries were compiled with
     psdk        the Platform SDK of Windows Server 2003 SP1
-    xdk         the Windows headers and libraries of the Xbox 360 SDK 4929 (TW)
+    xdk         the Windows headers and libraries of the Xbox 360 SDK 4929 (TW/KW)
     xdk-7645    the same of the Xbox 360 SDK 2.0.7645.0 (RA3)
 
 A package that is already there is skipped, and an interrupted download continues where it stopped.
@@ -62,8 +62,11 @@ XDK_7645 = Archive(
     780507392, 'ac7552f962d8db2d21af46073e0f9c6858afed805b52e6ae56e789790ee2e795')
 
 # What to keep of each Xbox 360 SDK: a file's path in the SDK and its place in the package.
-XDK_4929_FILES = [(r'XDK\\include\\win32\\([^\\]+)', r'include\\win32\\\1'),
-                  (r'XDK\\lib\\win32\\((?:d3d9|d3dx9|xgraphics)\.lib)', r'lib\\win32\\\1')]
+XDK_4929_FILES = [
+    (r'XDK\\include\\win32\\([^\\]+)', r'include\\win32\\\1'),
+    (r'XDK\\lib\\win32\\((?:d3d9|d3dx9|xgraphics)\.lib)', r'lib\\win32\\\1'),
+    (r'XDK\\lib\\win32\\vs2005\\(xmaencoder\.lib)', r'lib\\win32\\vs2005\\\1'),
+]
 XDK_7645_FILES = [(r'XDK\\include\\win32\\vs2005\\([^\\]+)', r'include\\win32\\\1'),
                   (r'XDK\\lib\\win32\\vs2005\\((?:d3d9|d3dx9|xgraphics|xmaencoder)\.lib)', r'lib\\win32\\vs2005\\\1')]
 
@@ -571,7 +574,7 @@ def install(names, archives, unpack, cache, dest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--sdk', choices=['TW', 'RA3', 'all'], default='all', help='the tools to be built (default: all)')
+    parser.add_argument('--sdk', choices=['TW', 'KW', 'RA3', 'RA3EP1', 'TT', 'all'], default='all', help='the tools to be built (default: all)')
     parser.add_argument('--no-rtm', action='store_true', help='leave out the first release of Visual C++ 2005')
     parser.add_argument('--cache', type=Path, help='folder of the downloaded archives (default: DEST/.downloads)')
     parser.add_argument('--dest', type=Path, default=ROOT / 'toolchain', help='folder to unpack to (default: toolchain)')
@@ -591,9 +594,9 @@ def main():
 
     packages = [(['vc2005sp1'] + ([] if options.no_rtm else ['vc2005']), [VC_ISO, VC_SP1], unpack_vc2005),
                 (['psdk'], [PSDK], unpack_psdk)]
-    if options.sdk != 'RA3':
+    if options.sdk in ('all', 'TW', 'KW'):
         packages.append((['xdk'], [XDK_4929], unpack_xdk('xdk', XDK_4929, XDK_4929_FILES)))
-    if options.sdk != 'TW':
+    if options.sdk in ('all', 'RA3', 'RA3EP1', 'TT'):
         packages.append((['xdk-7645'], [XDK_7645], unpack_xdk('xdk-7645', XDK_7645, XDK_7645_FILES)))
     for names, archives, unpack in packages:
         install(names, archives, unpack, cache, dest)

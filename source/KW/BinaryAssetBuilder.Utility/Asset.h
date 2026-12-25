@@ -1,0 +1,141 @@
+#pragma once
+
+#include "AssetStream.h"
+#include "ReferenceHandle.h"
+
+namespace BinaryAssetBuilder
+{
+namespace Utility
+{
+
+ref class Manifest;
+
+// One asset of a loaded manifest.
+public ref class Asset
+{
+private:
+	const AssetStream::AssetEntry *m_AssetEntry;
+	array<ReferenceHandle ^> ^m_ExternalReferences;
+	array<System::String ^> ^m_Id;
+	bool m_HasErrors;
+	System::String ^m_Message;
+	System::String ^m_Source;
+	System::String ^m_FileBasePath;
+	System::String ^m_CdataPath;
+	int m_Index;
+	int m_LinkedInstanceOffset;
+	int m_LinkedRelocationOffset;
+	int m_LinkedImportsOffset;
+	Manifest ^m_SourceManifest;
+
+public:
+	Asset( int index, System::String ^basePath, const AssetStream::AssetEntry *assetEntry, char *assetName, char *assetSource,
+		array<ReferenceHandle ^> ^externalReferences, Manifest ^sourceManifest, int linkedInstanceOffset,
+		int linkedRelocationOffset, int linkedImportsOffset );
+
+	void Delete();
+	void Update();
+
+	property array<ReferenceHandle ^> ^ExternalReferences
+	{
+		array<ReferenceHandle ^> ^get();
+	}
+
+	property System::String ^FileBasePath
+	{
+		System::String ^get();
+	}
+
+	property System::String ^CdataPath
+	{
+		System::String ^get();
+	}
+
+	property bool HasErrors
+	{
+		bool get();
+	}
+
+	property System::String ^Source
+	{
+		System::String ^get();
+	}
+
+	property System::String ^Message
+	{
+		System::String ^get();
+	}
+
+	property System::String ^InstanceName
+	{
+		System::String ^get();
+	}
+
+	property System::String ^TypeName
+	{
+		System::String ^get();
+	}
+
+	property int Index
+	{
+		int get();
+	}
+
+	property int InstanceDataSize
+	{
+		int get();
+	}
+
+	property int ImportsDataSize
+	{
+		int get();
+	}
+
+	property int RelocationDataSize
+	{
+		int get();
+	}
+
+	property unsigned int TypeId
+	{
+		unsigned int get();
+	}
+
+	property unsigned int TypeHash
+	{
+		unsigned int get();
+	}
+
+	property unsigned int InstanceId
+	{
+		unsigned int get();
+	}
+
+	property unsigned int InstanceHash
+	{
+		unsigned int get();
+	}
+
+	property int LinkedInstanceOffset
+	{
+		int get();
+	}
+
+	property int LinkedRelocationOffset
+	{
+		int get();
+	}
+
+	property int LinkedImportsOffset
+	{
+		int get();
+	}
+
+	property Manifest ^SourceManifest
+	{
+		Manifest ^get();
+	}
+};
+
+}
+}

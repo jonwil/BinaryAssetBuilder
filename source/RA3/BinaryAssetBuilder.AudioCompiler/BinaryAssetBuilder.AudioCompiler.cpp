@@ -7,6 +7,7 @@
 #include <rw/audio/core/system.h>
 #include <rw/audio/core/decoderregistry.h>
 #include <rw/audio/core/encoderregistry.h>
+#include <rw/audio/core/encealayer32.h>
 #include <gstream.h>
 #include <simex.h>
 #include "Marshaler.h"
@@ -57,6 +58,7 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 		encoderRegistry->RegisterAllEncoders();
 		rw::audio::core::DecoderRegistry *decoderRegistry = m_sndSystem->GetDecoderRegistry();
 		decoderRegistry->RegisterAllDecoders();
+		encoderRegistry->RegisterEncoder(rw::audio::core::EaLayer32PcmEnc::GetEncoderDesc());					
 	}
 }
 
@@ -124,7 +126,7 @@ unsigned int Plugin::GetVersionNumber()
 	}
 	else if ( m_Platform == TargetPlatform::Win32 )
 	{
-		return 0x20B00004;
+		return 0x20B10004;
 	}
 	else if ( m_Platform == TargetPlatform::PlayStation3 )
 	{
@@ -179,7 +181,7 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		}
 		else if ( m_Platform == TargetPlatform::Win32 )
 		{
-			information->ProcessingHash = 0x20B00004 ^ SageBinaryData::AudioFileRuntime::TypeHash;
+			information->ProcessingHash = 0x20B10004 ^ SageBinaryData::AudioFileRuntime::TypeHash;
 		}
 		else if ( m_Platform == TargetPlatform::PlayStation3 )
 		{
@@ -196,7 +198,7 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		}
 		else if ( m_Platform == TargetPlatform::Win32 )
 		{
-			information->ProcessingHash = 0x20B00004 ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
+			information->ProcessingHash = 0x20B10004 ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
 		}
 		// SDK bug: the PlayStation 3 gets no processing hash.
 		information->HasCustomData = true;

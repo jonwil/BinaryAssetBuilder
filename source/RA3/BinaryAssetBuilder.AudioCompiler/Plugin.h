@@ -544,15 +544,7 @@ public:
 					compression = 28;
 					break;
 				case SageBinaryData::XenonAudioCompressionSetting_EALAYER3:
-					{
-						static bool s_gaveMP3Warning;
-						if ( !s_gaveMP3Warning )
-						{
-							Console::WriteLine( "WARNING: MP3-style compression unavailable due to legal restrictions. Files will not be compressed" );
-							s_gaveMP3Warning = true;
-						}
-					}
-					compression = 1;
+					compression = 31;
 					break;
 				default:
 					// SDK bug: the setting's address is reported, not the setting.
@@ -572,7 +564,7 @@ public:
 				}
 				else
 				{
-					compression = 1;
+					compression = 31;
 				}
 			}
 			else
@@ -586,15 +578,7 @@ public:
 					compression = 29;
 					break;
 				case SageBinaryData::PCAudioCompressionSetting_EALAYER3:
-					{
-						static bool s_gaveMP3Warning;
-						if ( !s_gaveMP3Warning )
-						{
-							Console::WriteLine( "WARNING: MP3-style compression unavailable due to legal restrictions. Files will not be compressed" );
-							s_gaveMP3Warning = true;
-						}
-					}
-					compression = 1;
+					compression = 31;
 					break;
 				default:
 					// SDK bug: the setting's address is reported, not the setting.
@@ -608,7 +592,7 @@ public:
 			quality = audioFile->m_PS3Quality;
 			if ( !audioFile->m_PS3Compression )
 			{
-				compression = 29;
+				compression = 31;
 			}
 			else
 			{
@@ -618,16 +602,7 @@ public:
 					compression = 29;
 					break;
 				case SageBinaryData::PS3AudioCompressionSetting_EALAYER3:
-					{
-						static bool s_gaveMP3Warning;
-						if ( !s_gaveMP3Warning )
-						{
-							Console::WriteLine( "WARNING: MP3-style compression unavailable due to legal restrictions. Files will not be compressed" );
-							s_gaveMP3Warning = true;
-						}
-					}
-					// SDK bug: the warning says uncompressed, and the sound is XAS.
-					compression = 29;
+					compression = 31;
 					break;
 				default:
 					// SDK bug: the setting's address is reported, not the setting.
