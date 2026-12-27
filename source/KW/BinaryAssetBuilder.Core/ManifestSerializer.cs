@@ -357,7 +357,7 @@ namespace BinaryAssetBuilder.Core
 			assetEntries.Close();
 		}
 
-		private void AppendAsset(Stream source, Stream destination, int length)
+		private void AppendAsset(Stream source, BinaryWriter destination, int length)
 		{
 			while (length > 0)
 			{
@@ -381,6 +381,18 @@ namespace BinaryAssetBuilder.Core
 			File.Move(linkPath + ext, linkPathExisting + ext);
 		}
 
+		private static bool LinkedFileIsCurrent(string path, uint checksum, long dataSize)
+		{
+			if (!File.Exists(path))
+			{
+				return false;
+			}
+			using (BinaryReader reader = new BinaryReader(File.OpenRead(path)))
+			{
+				return reader.BaseStream.Length == 4 + dataSize && reader.ReadUInt32() == checksum;
+			}
+		}
+
 		public void LinkStream(AssetDeclarationDocument document)
 		{
 			string linkPath = _OutputDirectory + ".temp";
@@ -390,102 +402,59 @@ namespace BinaryAssetBuilder.Core
 			{
 				checksum = ((checksum & 0xFF) << 24) | ((checksum & 0xFF00) << 8) | ((checksum & 0xFF0000) >> 8) | ((checksum >> 24) & 0xFF);
 			}
-			MemoryStream importsData = new MemoryStream();
-			MemoryStream relocationData = new MemoryStream();
-			bool outOfDate = true;
-			using (FileStream existing = new FileStream(linkPathExisting + ".bin", FileMode.OpenOrCreate, FileAccess.Read))
+			// All three files are populated in the same pass. A stale file invalidates the set.
+			long instanceSize = 0;
+			long importsSize = 0;
+			long relocationSize = 0;
+			foreach (InstanceDeclaration instance in document.OutputInstances)
 			{
-				if (existing.Length >= 4)
+				BinaryAsset asset = _Assets[instance.Handle.FileBase];
+				if (AssetLocation.BasePatchStream != asset.GetLocation(AssetLocation.BasePatchStream, AssetLocationOption.None))
 				{
-					BinaryReader reader = new BinaryReader(existing);
-					outOfDate = reader.ReadUInt32() != checksum;
+					instanceSize += asset.InstanceFileSize;
+					importsSize += asset.ImportsFileSize;
+					relocationSize += asset.RelocationFileSize;
 				}
 			}
-			if (outOfDate)
-			{
-				using (FileStream binStream = new FileStream(linkPath + ".bin", FileMode.OpenOrCreate, FileAccess.Write))
-				{
-					_Tracer.Message("{0} Linking binary data", document.SourcePathFromRoot);
-					AssetHeader header = new AssetHeader();
-					binStream.SetLength(0);
-					BinaryWriter writer = new BinaryWriter(binStream);
-					writer.Write(checksum);
-					foreach (InstanceDeclaration instance in document.OutputInstances)
-					{
-						BinaryAsset asset = _Assets[instance.Handle.FileBase];
-						if (AssetLocation.BasePatchStream != asset.GetLocation(AssetLocation.BasePatchStream, AssetLocationOption.None))
-						{
-							using (FileStream assetStream = File.OpenRead(Path.Combine(asset.AssetOutputDirectory, asset.AssetFileName)))
-							{
-								header.LoadFromStream(assetStream, Settings.Current.BigEndian);
-								AppendAsset(assetStream, binStream, header.InstanceDataSize);
-								AppendAsset(assetStream, relocationData, header.RelocationDataSize);
-								AppendAsset(assetStream, importsData, header.ImportsDataSize);
-							}
-						}
-					}
-					binStream.Flush();
-				}
-				MoveLinked(linkPath, linkPathExisting, ".bin");
-			}
-			else
+			if (LinkedFileIsCurrent(linkPathExisting + ".bin", checksum, instanceSize) &&
+				LinkedFileIsCurrent(linkPathExisting + ".imp", checksum, importsSize) &&
+				LinkedFileIsCurrent(linkPathExisting + ".relo", checksum, relocationSize))
 			{
 				_Tracer.Message("{0} Linked binary data up to date", document.SourcePathFromRoot);
-			}
-			outOfDate = true;
-			using (FileStream existing = new FileStream(linkPathExisting + ".imp", FileMode.OpenOrCreate, FileAccess.Read))
-			{
-				if (existing.Length >= 4)
-				{
-					BinaryReader reader = new BinaryReader(existing);
-					outOfDate = reader.ReadUInt32() != checksum;
-				}
-			}
-			if (outOfDate)
-			{
-				using (FileStream impStream = new FileStream(linkPath + ".imp", FileMode.OpenOrCreate, FileAccess.Write))
-				{
-					_Tracer.Message("{0} Linking import data", document.SourcePathFromRoot);
-					impStream.SetLength(0);
-					BinaryWriter writer = new BinaryWriter(impStream);
-					writer.Write(checksum);
-					writer.Write(importsData.GetBuffer(), 0, (int)importsData.Length);
-					impStream.Flush();
-				}
-				MoveLinked(linkPath, linkPathExisting, ".imp");
-			}
-			else
-			{
 				_Tracer.Message("{0} Linked import data up to date", document.SourcePathFromRoot);
-			}
-			outOfDate = true;
-			using (FileStream existing = new FileStream(linkPathExisting + ".relo", FileMode.OpenOrCreate, FileAccess.Read))
-			{
-				if (existing.Length >= 4)
-				{
-					BinaryReader reader = new BinaryReader(existing);
-					outOfDate = reader.ReadUInt32() != checksum;
-				}
-			}
-			if (outOfDate)
-			{
-				using (FileStream reloStream = new FileStream(linkPath + ".relo", FileMode.OpenOrCreate, FileAccess.Write))
-				{
-					_Tracer.Message("{0} Linking relocation data", document.SourcePathFromRoot);
-					reloStream.SetLength(0);
-					BinaryWriter writer = new BinaryWriter(reloStream);
-					writer.Write(checksum);
-					writer.Write(relocationData.GetBuffer(), 0, (int)relocationData.Length);
-					reloStream.Flush();
-				}
-				MoveLinked(linkPath, linkPathExisting, ".relo");
-			}
-			else
-			{
 				_Tracer.Message("{0} Linked relocation data up to date", document.SourcePathFromRoot);
+				return;
 			}
-			relocationData.Close();
-			importsData.Close();
+
+			_Tracer.Message("{0} Linking binary data", document.SourcePathFromRoot);
+			_Tracer.Message("{0} Linking import data", document.SourcePathFromRoot);
+			_Tracer.Message("{0} Linking relocation data", document.SourcePathFromRoot);
+			using (BinaryWriter bin = new BinaryWriter(File.Create(linkPath + ".bin", LinkedBufferSize)))
+			using (BinaryWriter imp = new BinaryWriter(File.Create(linkPath + ".imp", LinkedBufferSize)))
+			using (BinaryWriter relo = new BinaryWriter(File.Create(linkPath + ".relo", LinkedBufferSize)))
+			{
+				bin.Write(checksum);
+				imp.Write(checksum);
+				relo.Write(checksum);
+				AssetHeader header = new AssetHeader();
+				foreach (InstanceDeclaration instance in document.OutputInstances)
+				{
+					BinaryAsset asset = _Assets[instance.Handle.FileBase];
+					if (AssetLocation.BasePatchStream != asset.GetLocation(AssetLocation.BasePatchStream, AssetLocationOption.None))
+					{
+						using (FileStream assetStream = File.OpenRead(Path.Combine(asset.AssetOutputDirectory, asset.AssetFileName)))
+						{
+							header.LoadFromStream(assetStream, Settings.Current.BigEndian);
+							AppendAsset(assetStream, bin, header.InstanceDataSize);
+							AppendAsset(assetStream, relo, header.RelocationDataSize);
+							AppendAsset(assetStream, imp, header.ImportsDataSize);
+						}
+					}
+				}
+			}
+			MoveLinked(linkPath, linkPathExisting, ".bin");
+			MoveLinked(linkPath, linkPathExisting, ".imp");
+			MoveLinked(linkPath, linkPathExisting, ".relo");
 		}
 
 		public void CleanOutput()

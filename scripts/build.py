@@ -488,10 +488,11 @@ class Builder:
         libraries = [library for library in linked.values() if library]
         if 'SIMEX' in linked:
             libraries.insert(libraries.index(linked['SIMEX']) + 1, folder('QUICKTIME') / 'Libraries' / 'qtmlClient.lib')
-            if self.sdk in ('TW', 'KW'):
-                libraries.append(folder('XDK') / 'lib' / 'win32' / 'vs2005' / 'xmaencoder.lib')
-            else:
-                libraries.append(folder('XDK7645') / 'lib' / 'win32' / 'vs2005' / 'xmaencoder.lib')
+            variable = 'XDK' if self.sdk in ('TW', 'KW') else 'XDK7645'
+            encoder = folder(variable) / 'lib' / 'win32' / 'vs2005' / 'xmaencoder.lib'
+            if not encoder.is_file():
+                fail(f'{encoder} is missing.\nRun scripts/setup-deps.py --sdk {self.sdk}, or set {variable} to the right folder.')
+            libraries.append(encoder)
             libraries += SYSTEM_LIBRARIES
         return libraries
 

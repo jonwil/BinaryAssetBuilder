@@ -788,12 +788,9 @@ void EaLayer3Enc::Release()
 	if (isinitalized)
 	{
 		GplLame::EALAYER3STRUCT *pLameStruct = lamestructarray;
-		lame_global_flags *pgf;
-		pgf = (lame_global_flags *)(pLameStruct->state);
-		lame_close(pgf);
-
 		for (int i = 0; i < numencoderinstances; i++)
 		{
+			lame_close((lame_global_flags *)pLameStruct->state);
 			GetSystem()->Free(pLameStruct->mp3buffer);
 			pLameStruct->mp3buffer = 0;
 			pLameStruct->decoder->Release();

@@ -199,16 +199,18 @@ namespace BinaryAssetBuilder.GameDataVerifier
 			}
 		}
 
-		static class UnlockableEntitlementVerifier
+		sealed class UnlockableEntitlementVerifier
 		{
-			private static XmlNamespaceManager _NamespaceManager;
-
 			private static Tracer _Tracer = Tracer.GetTracer("UnlockableEntitlementVerifier", "Verifies that Sage RTS data is logic correct");
-			private static System.Collections.Generic.List<uint> _UnlockableIdList = new System.Collections.Generic.List<uint>();
+			private readonly List<uint> _UnlockableIdList = new List<uint>();
 
-			public static bool Verify(InstanceDeclaration declaration)
+			public void Reset()
 			{
-				_NamespaceManager = declaration.Document.NamespaceManager;
+				_UnlockableIdList.Clear();
+			}
+
+			public bool Verify(InstanceDeclaration declaration)
+			{
 				uint unlockableId = Convert.ToUInt32(declaration.Node.Attributes["UnlockableId"].Value);
 				string unlockableEntitlementId = declaration.Node.Attributes["id"].Value;
 
@@ -231,12 +233,16 @@ namespace BinaryAssetBuilder.GameDataVerifier
 
 		private static Tracer _Tracer = Tracer.GetTracer("GameDataVerifier", "Verifies that Sage RTS data is logic correct");
 
+		private readonly UnlockableEntitlementVerifier _UnlockableEntitlementVerifier = new UnlockableEntitlementVerifier();
+
 		public void Initialize(object configSection, TargetPlatform platform)
 		{
+			_UnlockableEntitlementVerifier.Reset();
 		}
 
 		public void ReInitialize(object configSection, TargetPlatform platform)
 		{
+			_UnlockableEntitlementVerifier.Reset();
 		}
 
 		public bool VerifyInstance(InstanceDeclaration declaration)
@@ -250,7 +256,7 @@ namespace BinaryAssetBuilder.GameDataVerifier
 				case "GameObject":
 					return GameObjectVerifier.Verify(declaration);
 				case "UnlockableEntitlement":
-					return UnlockableEntitlementVerifier.Verify(declaration);
+					return _UnlockableEntitlementVerifier.Verify(declaration);
 			}
 			return true;
 		}

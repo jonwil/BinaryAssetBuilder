@@ -685,6 +685,8 @@ public:
 		runtime->m_SampleRate = 0;
 		runtime->m_HeaderData = NULL;
 		runtime->m_HeaderDataSize = 0;
+		runtime->m_SeekData = NULL;
+		runtime->m_SeekDataSize = 0;
 
 		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
 		const char *fileName = (const char *)filePointer.ToPointer();
@@ -843,23 +845,22 @@ public:
 		}
 
 		String ^headerFile = tempFile + ".snr";
-		String ^sekFile = String::Empty;
 		if ( audioFile->m_Seekable )
 		{
-			sekFile = String::Concat( tempFile, ".sek" );
-			IntPtr seekFilePointer = Marshal::StringToHGlobalAnsi(sekFile);
-			const char * seekFileName = static_cast<char*>( seekFilePointer.ToPointer() ); 
-			GSTREAM * seekStream = gopen( seekFileName );
+			String ^seekFile = tempFile + ".sek";
+			IntPtr seekFilePointer = Marshal::StringToHGlobalAnsi( seekFile );
+			GSTREAM *seekStream = gopen( (const char *)seekFilePointer.ToPointer() );
 			Marshal::FreeHGlobal( seekFilePointer );
-			seekFilePointer = IntPtr::Zero;
-			seekFileName = NULL;
-			AutoGSTREAMCloser seekStreamCloser( seekStream );
-
-			unsigned int seekSize = (int)glen( seekStream );
-			runtimeTracker.Push( (char **)&runtime->m_SeekData, seekSize );
-			gread( seekStream, runtime->m_SeekData, seekSize );
-			runtime->m_SeekDataSize = seekSize;
-			runtimeTracker.Pop();
+			// SIMEX omits the seek table for looped sounds and codecs without seeking.
+			if ( seekStream )
+			{
+				AutoGSTREAMCloser seekStreamCloser( seekStream );
+				unsigned int seekSize = (int)glen( seekStream );
+				runtimeTracker.Push( (char **)&runtime->m_SeekData, seekSize );
+				gread( seekStream, runtime->m_SeekData, seekSize );
+				runtime->m_SeekDataSize = seekSize;
+				runtimeTracker.Pop();
+			}
 		}
 
 		if ( isStreamed )

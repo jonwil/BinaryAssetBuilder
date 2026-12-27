@@ -219,7 +219,7 @@ ExtendedTypeInformation ^Plugin::GetAudioMixerExtendedTypeInformation( unsigned 
 	{
 	case SageBinaryData::AudioMixer::TypeId:
 		information->ProcessingHash = SageBinaryData::AudioMixerRuntime::TypeHash ^ 1;
-		information->HasCustomData = true;
+		information->HasCustomData = false;
 		information->TypeHash = SageBinaryData::AudioMixer::TypeHash;
 		information->TypeName = gcnew String( SageBinaryData::AudioMixer::TypeName );
 		break;

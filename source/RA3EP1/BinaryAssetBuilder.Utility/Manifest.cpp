@@ -49,6 +49,7 @@ bool Manifest::Reload()
 bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool validateAssets )
 {
 	Free();
+	m_pHeader = NULL;
 	m_FileName = Path::GetFullPath( fileName );
 
 	pin_ptr<const wchar_t> nativeFileName = PtrToStringChars( fileName );
@@ -56,18 +57,36 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool v
 	if ( file == NULL )
 		return false;
 	fseek( file, 0, SEEK_END );
-	unsigned int fileSize = ftell( file );
+	long fileSize = ftell( file );
+	if ( fileSize < (long)sizeof( AssetStream::ManifestHeader ) )
+	{
+		fclose( file );
+		throw gcnew ArgumentException( "Can't read manifest. Incomplete file header." );
+	}
 	fseek( file, 0, SEEK_SET );
 	m_pBuffer = new char[fileSize];
-	fread( m_pBuffer, fileSize, 1, file );
+	size_t bytesRead = fread( m_pBuffer, 1, fileSize, file );
 	fclose( file );
+	if ( bytesRead != (size_t)fileSize )
+	{
+		Free();
+		throw gcnew IOException( "Can't read manifest. Incomplete file." );
+	}
+
+	AssetStream::ManifestHeader *pHeader = (AssetStream::ManifestHeader *)m_pBuffer;
+	unsigned short version = pHeader->IsBigEndian ? EA::Endian::big_endian( pHeader->Version ) : pHeader->Version;
+	if ( pHeader->Header != ManifestHeader::HeaderIdentifier || version != ManifestHeader::LatestVersion )
+	{
+		Free();
+		throw gcnew ArgumentException( "Can't read manifest. Unsupported file version." );
+	}
 
 	String ^basePath = Path::Combine( Path::GetDirectoryName( m_FileName ), Path::GetFileNameWithoutExtension( m_FileName ) );
 	LoadStringHashes( basePath );
 
-	char *pCurrent = m_pBuffer;
-	m_pHeader = (AssetStream::ManifestHeader *)pCurrent;
-	pCurrent += sizeof( AssetStream::ManifestHeader );
+	char *pCurrent = m_pBuffer + sizeof( AssetStream::ManifestHeader );
+	m_pHeader = pHeader;
+	m_pHeader->Version = version;
 	if ( m_pHeader->IsBigEndian )
 	{
 		m_pHeader->AssetCount = EA::Endian::big_endian( m_pHeader->AssetCount );
@@ -81,10 +100,19 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool v
 		m_pHeader->StreamChecksum = EA::Endian::big_endian( m_pHeader->StreamChecksum );
 		m_pHeader->AllTypesHash = EA::Endian::big_endian( m_pHeader->AllTypesHash );
 		m_pHeader->TotalInstanceDataSize = EA::Endian::big_endian( m_pHeader->TotalInstanceDataSize );
-		m_pHeader->Version = EA::Endian::big_endian( m_pHeader->Version );
 	}
-	if ( m_pHeader->Version < 4 )
-		throw gcnew ArgumentException( "Can't read manifest. Unsupported file version." );
+
+	unsigned __int64 size = sizeof( AssetStream::ManifestHeader ) + (unsigned __int64)m_pHeader->AssetCount * sizeof( AssetStream::AssetEntry );
+	size += m_pHeader->AssetReferenceBufferSize;
+	size += m_pHeader->ReferencedManifestNameBufferSize;
+	size += m_pHeader->AssetNameBufferSize;
+	size += m_pHeader->SourceFileNameBufferSize;
+	if ( size > (unsigned __int64)fileSize )
+	{
+		Free();
+		m_pHeader = NULL;
+		throw gcnew ArgumentException( "Can't read manifest. Incomplete file." );
+	}
 
 	m_Assets = gcnew array<Asset ^>( m_pHeader->AssetCount );
 	AssetStream::AssetEntry *pAssetEntries = (AssetStream::AssetEntry *)pCurrent;
@@ -97,13 +125,8 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool v
 	List<ReferencedManifest ^> ^referencedManifests = gcnew List<ReferencedManifest ^>();
 	while ( pReferencedManifestName < pCurrent )
 	{
-		bool isPatch = false;
-		if ( m_pHeader->Version >= 4 )
-		{
-			if ( *pReferencedManifestName == 2 )
-				isPatch = true;
-			pReferencedManifestName++;
-		}
+		bool isPatch = *pReferencedManifestName == 2;
+		pReferencedManifestName++;
 		String ^path = gcnew String( pReferencedManifestName );
 		referencedManifests->Add( gcnew ReferencedManifest( path, isPatch ) );
 		pReferencedManifestName += path->Length + 1;
@@ -115,9 +138,9 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool v
 	char *pSourceFileNames = pCurrent;
 
 	AssetStream::AssetEntry *pAssetEntry = pAssetEntries;
-	int linkedInstanceOffset = 4;
-	int linkedRelocationOffset = 4;
-	int linkedImportsOffset = 4;
+	int linkedInstanceOffset = 8;
+	int linkedRelocationOffset = 8;
+	int linkedImportsOffset = 8;
 	for ( unsigned int assetIndex = 0; assetIndex < AssetCount; assetIndex++, pAssetEntry++ )
 	{
 		if ( m_pHeader->IsBigEndian )
@@ -133,6 +156,7 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths, bool v
 			pAssetEntry->RelocationDataSize = EA::Endian::big_endian( pAssetEntry->RelocationDataSize );
 			pAssetEntry->SourceFileNameOffset = EA::Endian::big_endian( pAssetEntry->SourceFileNameOffset );
 			pAssetEntry->TypeHash = EA::Endian::big_endian( pAssetEntry->TypeHash );
+			pAssetEntry->Tokenized = EA::Endian::big_endian( pAssetEntry->Tokenized );
 		}
 
 		array<ReferenceHandle ^> ^externalReferences = gcnew array<ReferenceHandle ^>( pAssetEntry->AssetReferenceCount );

@@ -67,6 +67,17 @@ XDK_4929_FILES = [
     (r'XDK\\lib\\win32\\((?:d3d9|d3dx9|xgraphics)\.lib)', r'lib\\win32\\\1'),
     (r'XDK\\lib\\win32\\vs2005\\(xmaencoder\.lib)', r'lib\\win32\\vs2005\\\1'),
 ]
+# The archive stamp predates the addition of xmaencoder.lib. Check the installed
+# files too, including the headers pulled in by the graphics and math headers.
+XDK_4929_REQUIRED = (
+    'lib/win32/d3d9.lib', 'lib/win32/d3dx9.lib', 'lib/win32/xgraphics.lib',
+    'lib/win32/vs2005/xmaencoder.lib',
+) + tuple('include/win32/' + name for name in (
+    'd3d9.h', 'd3d9caps.h', 'd3d9fftypes.h', 'd3d9gpu.h', 'd3d9types.h', 'd3d9xps.h',
+    'd3dx9.h', 'd3dx9anim.h', 'd3dx9core.h', 'd3dx9effect.h', 'd3dx9math.h', 'd3dx9math.inl',
+    'd3dx9mesh.h', 'd3dx9shader.h', 'd3dx9shape.h', 'd3dx9tex.h', 'd3dx9xof.h', 'dxfile.h',
+    'xboxmath.h', 'xgraphics.h', 'xmaencoder.h', 'xmconvert.inl', 'xmmatrix.inl', 'xmmisc.inl', 'xmvector.inl',
+))
 XDK_7645_FILES = [(r'XDK\\include\\win32\\vs2005\\([^\\]+)', r'include\\win32\\\1'),
                   (r'XDK\\lib\\win32\\vs2005\\((?:d3d9|d3dx9|xgraphics|xmaencoder)\.lib)', r'lib\\win32\\vs2005\\\1')]
 
@@ -545,6 +556,11 @@ def remove(folder):
         shutil.rmtree(folder, onerror=writable)
 
 
+def missing_file(name, target):
+    required = XDK_4929_REQUIRED if name == 'xdk' else ()
+    return next((path for path in required if not (target / path).is_file()), None)
+
+
 def install(names, archives, unpack, cache, dest):
     """Unpack the packages of one installer that are not there yet. A stamp in each names the archives
     it came from and is written last, so a folder without one is unpacked again."""
@@ -552,7 +568,7 @@ def install(names, archives, unpack, cache, dest):
     targets = {}
     for name in names:
         ready = dest / name / '.ready'
-        if ready.is_file() and ready.read_text(encoding='ascii') == stamp:
+        if ready.is_file() and ready.read_text(encoding='ascii') == stamp and not missing_file(name, ready.parent):
             print(f'{name}: ready', flush=True)
         else:
             targets[name] = dest / name
@@ -567,7 +583,10 @@ def install(names, archives, unpack, cache, dest):
     # Windows Installer takes paths of 259 characters at most, so it works in a short folder.
     with tempfile.TemporaryDirectory(prefix='sf') as work:
         unpack(files, Path(work), targets)
-    for target in targets.values():
+    for name, target in targets.items():
+        missing = missing_file(name, target)
+        if missing:
+            sys.exit(f'{name}: missing {missing} after unpacking')
         (target / '.ready').write_text(stamp, encoding='ascii')
     print(f'  done in {time.time() - started:.0f} s', flush=True)
 
