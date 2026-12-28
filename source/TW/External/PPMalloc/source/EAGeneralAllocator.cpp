@@ -1196,8 +1196,8 @@ EA::Allocator::GeneralAllocator::DataType EA::Allocator::GeneralAllocator::GetDa
 
 	if ( pBufferW )
 	{
-		// SDK bug: memset fills each wide character with the byte of a space twice, 0x2020, not with L' '.
-		memset( pBufferW, ' ', nBufferLength * sizeof( wchar_t ) );
+		for ( size_t i = 0; i < nBufferLength; ++i )
+			pBufferW[i] = L' ';
 		pBufferW[nBufferLength - 1] = 0;
 	}
 
@@ -1694,8 +1694,7 @@ const void *EA::Allocator::GeneralAllocator::ValidateAddress( const void *pAddre
 
 	for ( const Chunk *pListChunk = mHeadMMapChunk.mpNextChunk; pListChunk != &mHeadMMapChunk; pListChunk = pListChunk->mpNextChunk )
 	{
-		// SDK bug: every pass looks at the first memory-mapped chunk of the list, not at pListChunk's.
-		const Chunk *const pMMapChunk = GetMMapChunkFromMMapListChunk( mHeadMMapChunk.mpNextChunk );
+		const Chunk *const pMMapChunk = GetMMapChunkFromMMapListChunk( pListChunk );
 		const char *const pData = (const char *)GetDataPtrFromChunkPtr( pMMapChunk );
 
 		if ( addressType == kAddressTypeSpecific )
@@ -2278,8 +2277,7 @@ void *EA::Allocator::GeneralAllocator::MallocAlignedInternal( size_t nSize, size
 			}
 		}
 
-		// SDK bug: takes a link of mpBinArray for the bin's head, so the walk starts inside the bin instead of at GetBin.
-		pBin = pChunk = mpBinArray[GetBinIndexFromChunkSize( nRequiredSize )];
+		pBin = pChunk = GetBin( GetBinIndexFromChunkSize( nRequiredSize ) );
 
 		while ( ( pChunk = pChunk->mpNextChunk ) != pBin )
 		{
@@ -2636,8 +2634,8 @@ void **EA::Allocator::GeneralAllocator::MallocMultipleInternal( size_t nElementC
 		nPointerArrayChunkSize = GetChunkSizeFromDataSize( nElementCount * sizeof( void * ) );
 	}
 
-	for ( i = 0, nTotalElementSize = 0; i < nElementSizeCount; i++ )
-		nTotalElementSize += GetChunkSizeFromDataSize( nElementSizes[i] );
+	for ( i = 0, nTotalElementSize = 0; i < nElementCount; i++ )
+		nTotalElementSize += GetChunkSizeFromDataSize( nElementSizes[nElementSizeCount == 1 ? 0 : i] );
 
 	nRequestSize = nTotalElementSize + nPointerArrayChunkSize - kMinAlignmentMask;
 
@@ -2669,8 +2667,7 @@ void **EA::Allocator::GeneralAllocator::MallocMultipleInternal( size_t nElementC
 
 			if ( i < ( nElementCount - 1 ) )
 			{
-				// SDK bug: reads a size for every element, past the one size that MallocMultiple passes with nElementSizeCount 1.
-				nRequestSize = GetChunkSizeFromDataSize( nElementSizes[i] );
+				nRequestSize = GetChunkSizeFromDataSize( nElementSizes[nElementSizeCount == 1 ? 0 : i] );
 				nRemainingSize -= nRequestSize;
 				pThisChunk->mnSize = nRequestSize | kChunkFlagPrevInUse;
 				pThisChunk = GetChunkAtOffset( pThisChunk, nRequestSize );
@@ -3121,9 +3118,7 @@ bool EA::Allocator::GeneralAllocator::FreeCore( CoreBlock *pCoreBlock, bool bInS
 		}
 		else
 		{
-			// SDK bug: MEM_RELEASE takes a size of 0; with the reserved size VirtualFree fails and the core stays reserved.
-			VirtualFree( pCoreBlock, pCoreBlock->mnReservedSize, MEM_RELEASE );
-			bReturnValue = true;
+			bReturnValue = VirtualFree( pCoreBlock, 0, MEM_RELEASE ) != 0;
 		}
 	}
 
@@ -3216,8 +3211,7 @@ void *EA::Allocator::GeneralAllocator::MMapMalloc( size_type nSize )
 				pMMappedChunk = (Chunk *)( pMMapMemory + nCorrection );
 				pMMappedChunk->mnPriorSize = nCorrection;
 				nMMapSize -= nCorrection;
-				// SDK bug: takes the correction off a second time; VirtualAlloc's memory is always aligned, so this never runs.
-				SetChunkSize( pMMappedChunk, ( nMMapSize - nCorrection ) | kChunkFlagMMapped );
+				SetChunkSize( pMMappedChunk, nMMapSize | kChunkFlagMMapped );
 			}
 			else
 			{

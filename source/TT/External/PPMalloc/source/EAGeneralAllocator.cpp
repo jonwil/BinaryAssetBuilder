@@ -74,6 +74,7 @@ EA::Allocator::GeneralAllocator::GeneralAllocator( void *pInitialCore, size_t nI
 	  mpHighFence( NULL ),
 	  mbHighFenceInternallyDisabled( false ),
 	  mbSystemAllocEnabled( true ),
+	  mbUseUnsortedBin( false ),
 	  mnCheckChunkReentrancyCount( 0 ),
 	  mcTraceFieldDelimiter( '\t' ),
 	  mcTraceRecordDelimiter( '\n' ),
@@ -887,7 +888,6 @@ void EA::Allocator::GeneralAllocator::FreeInternal( void *p )
 
 			if ( ( pChunk != mpTopChunk ) && ( pNextChunk != mpTopChunk ) )
 			{
-				// SDK bug: neither the constructor nor Init sets mbUseUnsortedBin.
 				if ( mbUseUnsortedBin )
 				{
 					pUnsortedBin = GetUnsortedBin();
@@ -1328,10 +1328,7 @@ EA::Allocator::GeneralAllocator::Chunk *EA::Allocator::GeneralAllocator::ExtendC
 			if ( pResult )
 				break;
 
-			// SDK bug: the failure path still adds nSizeToCommit to the block below.
 			pCoreBlock->mnReservedSize = pCoreBlock->mnSize;
-
-			break;
 		}
 
 		pCoreBlock = pCoreBlock->mpPrevCoreBlock;
@@ -1432,8 +1429,11 @@ EA::Allocator::GeneralAllocator::Chunk *EA::Allocator::GeneralAllocator::AddCore
 		if ( ( nCoreSize > nReservedSize ) || bCommitAll )
 			nCoreSize = nReservedSize;
 
-		// SDK bug: a failed commit loses the address of the reservation.
-		pCore = VirtualAlloc( pCore, nCoreSize, MEM_COMMIT, PAGE_READWRITE );
+		if ( !VirtualAlloc( pCore, nCoreSize, MEM_COMMIT, PAGE_READWRITE ) )
+		{
+			VirtualFree( pCore, 0, MEM_RELEASE );
+			pCore = NULL;
+		}
 	}
 
 	if ( !pCore )
@@ -1584,8 +1584,7 @@ void *EA::Allocator::GeneralAllocator::MMapMalloc( size_type nSize )
 				pMMappedChunk = (Chunk *)( pMMapMemory + nCorrection );
 				pMMappedChunk->mnPriorSize = nCorrection;
 				nMMapSize -= nCorrection;
-				// SDK bug: takes the correction off a second time; VirtualAlloc's memory is always aligned, so this never runs.
-				SetChunkSize( pMMappedChunk, ( nMMapSize - nCorrection ) | kChunkFlagMMapped );
+				SetChunkSize( pMMappedChunk, nMMapSize | kChunkFlagMMapped );
 			}
 			else
 			{

@@ -67,10 +67,14 @@ int isaiff( const char *filename, __int64 offset, Simex::FileHandle *g )
 			do
 			{
 				datalen = readchunktype( g, chunk );
+				if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+					break;
 				if ( !strncmp( (const char *)chunk, "COMM", 4 ) )
 				{
-					// SDK bug: the chunk size is used without checking it against the buffer.
-					Simex::FileHandle::Read( g, comm, datalen );
+					if ( datalen < 22 || datalen > (int)sizeof( comm ) || Simex::FileHandle::Read( g, comm, datalen ) != datalen )
+					{
+						return 0;
+					}
 					if ( !strncmp( (const char *)&comm[18], "ADP4", 4 ) )
 					{
 						return 100;
@@ -99,9 +103,11 @@ int isaiff( const char *filename, __int64 offset, Simex::FileHandle *g )
 static int readchunktype( Simex::FileHandle *g, unsigned char *chunk )
 {
 	int size;
-	if ( Simex::FileHandle::Read( g, chunk, 8 ) <= 0 )
-		return 0;
+	if ( Simex::FileHandle::Read( g, chunk, 8 ) != 8 )
+		return -1;
 	size = Simex::FileHandle::GetM( &chunk[4], 4 );
+	if ( size < 0 || size == 0x7fffffff )
+		return -1;
 	if ( size & 1 )
 		++size;
 	return size;
@@ -113,7 +119,9 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	int j;
 	__int64 startpos;
 	SMARKERLIST *markerlist;
-	unsigned char *markerblocks[SIMEX_MAXMARKERLISTS];
+	unsigned char *markerblocks[SIMEX_MAXMARKERLISTS] = { 0 };
+	int markerSizes[SIMEX_MAXMARKERLISTS];
+	bool haveCommon = false;
 	unsigned char aiffid[4];
 	int datalen;
 	SIMEXFILTERPARAM applparam;
@@ -127,11 +135,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	int bytesread = 0;
 	bool aifc = false;
 	unsigned int soundDataSize;
+	unsigned int bytesPerSample;
 	int startmark = -1;
-	unsigned char instchunk[20];
+	unsigned char instchunk[20] = { 0 };
 	int lastmark = -1;
-	int numloopids = 0;
-	int badcount = 0;
 
 	*info = NULL;
 	if ( element )
@@ -139,13 +146,12 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		SIMEXI_setlasterr( "An attempt to get info from a patch element other than 0 was made." );
 		return 0;
 	}
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	if ( !*info )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( *info );
 	soundout = ( *info )->sound[0];
 	if ( seekstart )
 		Simex::FileHandle::Seek( instance->g, 0 );
@@ -155,6 +161,8 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	Simex::FileHandle::Seek( instance->g, startpos );
 
 	datalen = readchunktype( instance->g, chunk );
+	if ( datalen < 4 )
+		goto fail;
 	formsize = datalen;
 	bytesread += 4;
 	Simex::FileHandle::Read( instance->g, aiffid, 4 );
@@ -165,10 +173,14 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
+		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+			goto fail;
 		if ( !strncmp( (const char *)chunk, "COMM", 4 ) )
 		{
-			// SDK bug: the common and instrument chunks are read without checking their lengths.
-			Simex::FileHandle::Read( instance->g, comm, datalen );
+			if ( datalen < ( aifc ? 22 : 18 ) || datalen > (int)sizeof( comm ) ||
+				 Simex::FileHandle::Read( instance->g, comm, datalen ) != datalen )
+				goto fail;
+			haveCommon = true;
 			soundout->samplerate = extendedtoint( &comm[8] );
 			soundout->channels = Simex::FileHandle::GetM( comm, 2 );
 			soundout->numsamples = Simex::FileHandle::GetM( &comm[2], 4 );
@@ -181,14 +193,15 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 			else
 			{
 				SIMEXI_setlasterr( "Unsupported bits per sample in AIFF importer." );
-				return 0;
+				goto fail;
 			}
 			if ( aifc && !strncmp( (const char *)&comm[18], "ADP4", 4 ) )
 				soundout->samplerep = SIMEX_DVI_INT;
 		}
 		else if ( !strncmp( (const char *)chunk, "INST", 4 ) )
 		{
-			Simex::FileHandle::Read( instance->g, instchunk, datalen );
+			if ( datalen != sizeof( instchunk ) || Simex::FileHandle::Read( instance->g, instchunk, datalen ) != datalen )
+				goto fail;
 			startmark = Simex::FileHandle::GetM( &instchunk[10], 2 );
 			lastmark = Simex::FileHandle::GetM( &instchunk[12], 2 );
 			soundout->sustainloopmode = Simex::FileHandle::GetM( &instchunk[8], 2 );
@@ -197,27 +210,31 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		}
 		else if ( !strncmp( (const char *)chunk, "MARK", 4 ) )
 		{
+			if ( datalen < 2 || soundout->nummarkerlists >= SIMEX_MAXMARKERLISTS )
+				goto fail;
+			markerSizes[soundout->nummarkerlists] = datalen;
 			markptr = (unsigned char *)Simex::Allocator::Alloc( datalen );
 			if ( !markptr )
 			{
-				Simex::Allocator::Free( *info );
 				SIMEXI_setlasterr( "Couldn't allocate memory for a marker chunk." );
-				return 0;
+				goto fail;
 			}
-			Simex::FileHandle::Read( instance->g, markptr, datalen );
-			// SDK bug: there is no limit check on the number of marker chunks.
 			markerblocks[soundout->nummarkerlists++] = markptr;
+			if ( Simex::FileHandle::Read( instance->g, markptr, datalen ) != datalen )
+				goto fail;
 		}
 		else if ( !strncmp( (const char *)chunk, "APPL", 4 ) )
 		{
+			if ( datalen < 4 )
+				goto fail;
 			appldata = (unsigned char *)Simex::Allocator::Alloc( datalen );
 			if ( !appldata )
 			{
-				Simex::Allocator::Free( *info );
 				SIMEXI_setlasterr( "Couldn't allocate memory for an application (user) chunk." );
-				return 0;
+				goto fail;
 			}
-			Simex::FileHandle::Read( instance->g, appldata, datalen );
+			if ( Simex::FileHandle::Read( instance->g, appldata, datalen ) != datalen )
+				goto fail;
 			if ( !strncmp( (const char *)appldata, "User", 4 ) )
 			{
 				applparam.datasize = Simex::FileHandle::GetM( &chunk[4], 4 ) - 4;
@@ -230,87 +247,111 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		else
 		{
 			if ( !strncmp( (const char *)chunk, "SSND", 4 ) )
+			{
+				unsigned char header[8];
 				soundDataSize = Simex::FileHandle::GetM( &chunk[4], 4 );
-			Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + datalen );
+				if ( soundDataSize < 8 || Simex::FileHandle::Read( instance->g, header, 8 ) != 8 )
+					goto fail;
+				unsigned int offset = Simex::FileHandle::GetM( header, 4 );
+				if ( offset > soundDataSize - 8 )
+					goto fail;
+				soundDataSize -= offset;
+				Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + datalen - 8 );
+			}
+			else
+				Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + datalen );
 		}
 		bytesread += datalen + 8;
 	}
 	while ( bytesread < formsize );
+	if ( !haveCommon || !soundout->samplerate || soundout->channels <= 0 || soundout->channels > SIMEX_MAXCHANNELS )
+		goto fail;
 	for ( i = 0; i < soundout->nummarkerlists; ++i )
 	{
-		numloopids = 0;
-		badcount = 0;
 		markptr = markerblocks[i];
 		soundout->markerlist[i] = (SMARKERLIST *)Simex::Allocator::Alloc( sizeof( SMARKERLIST ) );
 		if ( !soundout->markerlist[i] )
 		{
 			SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-			return 0;
+			goto fail;
 		}
 		memset( soundout->markerlist[i], 0, sizeof( SMARKERLIST ) );
 		markerlist = soundout->markerlist[i];
 		if ( markptr )
 		{
-			markerlist->nummarkers = Simex::FileHandle::GetM( markptr, 2 );
+			int count = Simex::FileHandle::GetM( markptr, 2 );
+			if ( count > SIMEX_MAXMARKERS )
+				goto fail;
 			pmarker = markptr + 2;
-			for ( j = 0; j < markerlist->nummarkers; ++j )
+			for ( j = 0; j < count; ++j )
 			{
-				if ( (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) > soundout->numsamples || (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) < 0 )
-					++badcount;
-				else
+				int remaining = markerSizes[i] - ( pmarker - markptr );
+				if ( remaining < 7 || 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 ) > remaining )
+					goto fail;
+				if ( (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) <= soundout->numsamples && (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) >= 0 )
 				{
-					// SDK bug: the instrument chunk may not have been read.
 					if ( Simex::FileHandle::GetM( &instchunk[8], 2 ) == 1 )
 					{
 						if ( Simex::FileHandle::GetM( pmarker, 2 ) == startmark )
 						{
 							soundout->loopstart = Simex::FileHandle::GetM( &pmarker[2], 4 );
-							++numloopids;
 						}
 						if ( Simex::FileHandle::GetM( pmarker, 2 ) == lastmark )
 						{
 							soundout->loopend = Simex::FileHandle::GetM( &pmarker[2], 4 ) - 1;
-							++numloopids;
 						}
 					}
-					if ( Simex::FileHandle::GetM( pmarker, 2 ) != startmark && Simex::FileHandle::GetM( pmarker, 2 ) != lastmark )
+					if ( soundout->sustainloopmode != 1 || ( Simex::FileHandle::GetM( pmarker, 2 ) != startmark && Simex::FileHandle::GetM( pmarker, 2 ) != lastmark ) )
 					{
-						markerlist->marker[j] = (SMARKER *)Simex::Allocator::Alloc( sizeof( SMARKER ) );
-						if ( !markerlist->marker[j] )
+						int index = markerlist->nummarkers++;
+						markerlist->marker[index] = (SMARKER *)Simex::Allocator::Alloc( sizeof( SMARKER ) );
+						if ( !markerlist->marker[index] )
 						{
 							SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-							return 0;
+							goto fail;
 						}
-						markerlist->marker[j]->id = Simex::FileHandle::GetM( pmarker, 2 );
-						markerlist->marker[j]->position = Simex::FileHandle::GetM( &pmarker[2], 4 );
-						markerlist->marker[j]->datasize = Simex::FileHandle::GetM( &pmarker[6], 1 );
-						if ( markerlist->marker[j]->datasize > 0 )
+						markerlist->marker[index]->data = NULL;
+						markerlist->marker[index]->id = Simex::FileHandle::GetM( pmarker, 2 );
+						markerlist->marker[index]->position = Simex::FileHandle::GetM( &pmarker[2], 4 );
+						markerlist->marker[index]->datasize = Simex::FileHandle::GetM( &pmarker[6], 1 );
+						if ( markerlist->marker[index]->datasize > 0 )
 						{
-							markerlist->marker[j]->data = Simex::Allocator::Alloc( pmarker[6] + 1 );
-							if ( !markerlist->marker[j]->data )
+							markerlist->marker[index]->data = Simex::Allocator::Alloc( pmarker[6] + 1 );
+							if ( !markerlist->marker[index]->data )
 							{
 								SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-								return 0;
+								goto fail;
 							}
-							memset( markerlist->marker[j]->data, 0, pmarker[6] + 1 );
-							memcpy( markerlist->marker[j]->data, &pmarker[7], pmarker[6] );
+							memset( markerlist->marker[index]->data, 0, pmarker[6] + 1 );
+							memcpy( markerlist->marker[index]->data, &pmarker[7], pmarker[6] );
 						}
 					}
 				}
 				pmarker = pmarker + 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 );
 			}
-			// SDK bug: skipped markers leave holes in the list.
-			markerlist->nummarkers -= numloopids + badcount;
 			Simex::Allocator::Free( markptr );
+			markerblocks[i] = NULL;
 		}
 	}
-	unsigned int bytesPerSample = Simex::FileHandle::GetM( &comm[6], 2 ) >> 3;
-	if ( soundout->numsamples * soundout->channels * bytesPerSample + 8 != soundDataSize )
+	bytesPerSample = Simex::FileHandle::GetM( &comm[6], 2 ) >> 3;
+	if ( soundDataSize < 8 || !bytesPerSample )
+		goto fail;
+	if ( (unsigned __int64)soundout->numsamples * soundout->channels * bytesPerSample + 8 != soundDataSize )
 	{
 		SIMEXI_warningcb( "Mismatched CommonChunk::numSampleFrames and SoundDataChunk::ckSize; altering numFrames to match." );
 		soundout->numsamples = ( soundDataSize - 8 ) / ( soundout->channels * bytesPerSample );
 	}
 	return 1;
+
+fail:
+	if ( appldata )
+		Simex::Allocator::Free( appldata );
+	for ( i = 0; i < SIMEX_MAXMARKERLISTS; ++i )
+		if ( markerblocks[i] )
+			Simex::Allocator::Free( markerblocks[i] );
+	SIMEX_freesinfo( *info );
+	*info = NULL;
+	return 0;
 }
 
 static unsigned int extendedtoint( unsigned char *p )
@@ -322,6 +363,8 @@ static unsigned int extendedtoint( unsigned char *p )
 	mantissa = ( p[2] << 24 ) + ( p[3] << 16 ) + ( p[4] << 8 ) + p[5];
 	exponent = ( p[0] << 8 ) + p[1];
 	exponent -= 16382;
+	if ( exponent <= 0 || exponent > 32 )
+		return 0;
 	magnitude = mantissa >> ( 32 - exponent );
 	return magnitude;
 }
@@ -334,10 +377,9 @@ static char findchunk( Simex::FileHandle *g, const char *id )
 	bool looking = true;
 	while ( looking )
 	{
-		if ( !Simex::FileHandle::Read( g, chunk, 8 ) )
+		if ( Simex::FileHandle::Read( g, chunk, 8 ) != 8 )
 			return 0;
-		// SDK bug: the search stops on a chunk whose name differs.
-		if ( strncmp( (const char *)chunk, id, 4 ) )
+		if ( !strncmp( (const char *)chunk, id, 4 ) )
 			break;
 		if ( !strncmp( (const char *)chunk, "FORM", 4 ) )
 			size = 4;
@@ -379,21 +421,28 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 	if ( seekstart )
 		Simex::FileHandle::Seek( instance->g, 0 );
 	datalen = readchunktype( instance->g, chunk );
+	if ( datalen < 4 )
+		goto exit;
 	formsize = Simex::FileHandle::GetM( &chunk[4], 4 );
 	Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + 4 );
 	bytesread += 4;
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
+		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+			goto exit;
 		if ( !strncmp( (const char *)chunk, "SSND", 4 ) )
 		{
 			unsigned char ssndchunk[8];
-			if ( Simex::FileHandle::Read( instance->g, ssndchunk, sizeof( ssndchunk ) ) < sizeof( ssndchunk ) )
+			if ( datalen < 8 || Simex::FileHandle::Read( instance->g, ssndchunk, sizeof( ssndchunk ) ) < sizeof( ssndchunk ) )
 			{
 				SIMEXI_setlasterr( "Couldn't read AIFF Sound Data chunk header." );
 				goto exit;
 			}
-			offsets[0] = Simex::FileHandle::GetM( ssndchunk, 4 ) + Simex::FileHandle::Tell( instance->g );
+			unsigned int offset = Simex::FileHandle::GetM( ssndchunk, 4 );
+			if ( offset > (unsigned int)( datalen - 8 ) )
+				goto exit;
+			offsets[0] = offset + Simex::FileHandle::Tell( instance->g );
 			success = SIMEXI_importsamples( instance->g, offsets, 0, 0, sound->numsamples, sound->channels, sound->samplerep, 0, compstate,
 				sound->sample, sound );
 			goto exit;
@@ -550,7 +599,7 @@ int writeaiff( SINSTANCE *instance, SINFO *info, int element )
 			if ( plist->marker[j] )
 			{
 				++markercount;
-				markersize += plist->marker[j]->datasize + 8;
+				markersize += 8 + ( plist->marker[j]->datasize & ~1 );
 			}
 		}
 		Simex::FileHandle::PutM( markinfo, markercount, 2 );
@@ -567,8 +616,8 @@ int writeaiff( SINSTANCE *instance, SINFO *info, int element )
 				Simex::FileHandle::Write( instance->g, markerrec, 6 );
 				Simex::FileHandle::Write( instance->g, &plist->marker[j]->datasize, 1 );
 				Simex::FileHandle::Write( instance->g, plist->marker[j]->data, plist->marker[j]->datasize );
-				// SDK bug: even a marker whose name needs no padding gets a pad byte.
-				Simex::FileHandle::Write( instance->g, &padbyte, 1 );
+				if ( !( plist->marker[j]->datasize & 1 ) )
+					Simex::FileHandle::Write( instance->g, &padbyte, 1 );
 			}
 		}
 	}

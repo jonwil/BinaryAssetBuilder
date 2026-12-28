@@ -3,6 +3,7 @@
 #include "FastHash.h"
 #include <algorithm>
 #include <memory>
+#include <vector>
 #include "MarshalerInterfaces.h"
 #include "Endian.h"
 #include "Tracker.h"

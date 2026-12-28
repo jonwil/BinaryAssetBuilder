@@ -83,7 +83,8 @@ int CMpegBase::ProcessHeader( unsigned int header )
 	mCopyright = ( header >> 3 ) & 1;
 	mOriginal = ( header >> 2 ) & 1;
 
-	// SDK bug: Reserved layer and frequency codes can index past the tables.
+	if ( mLayer > 3 || ( ( header >> 10 ) & 3 ) == 3 || mBitRateIdx == 15 )
+		return -1;
 	if ( header & 0x100000 )
 	{
 		mLSF = mVersion ? 0 : 1;

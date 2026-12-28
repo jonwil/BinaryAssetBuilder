@@ -83,25 +83,30 @@ unsigned int FastHash::GetHashCode( unsigned int hash, String ^text )
 
 unsigned int FastHash::GetHashCode( array<unsigned char> ^buffer )
 {
-	pin_ptr<unsigned char> data = &buffer[0];
-	return FastHashInternal::FastHashFn( buffer->Length, (const char *)data, buffer->Length );
+	return GetHashCode( buffer, buffer->Length );
 }
 
-// SDK bug: the hash begins at the length of the buffer, not at the length hashed.
 unsigned int FastHash::GetHashCode( array<unsigned char> ^buffer, int length )
 {
+	if ( length < 0 || length > buffer->Length )
+		throw gcnew ArgumentOutOfRangeException( "length" );
+	if ( length == 0 )
+		return 0;
 	pin_ptr<unsigned char> data = &buffer[0];
-	return FastHashInternal::FastHashFn( buffer->Length, (const char *)data, length );
+	return FastHashInternal::FastHashFn( length, (const char *)data, length );
 }
 
 unsigned int FastHash::GetHashCode( unsigned int hash, array<unsigned char> ^buffer )
 {
-	pin_ptr<unsigned char> data = &buffer[0];
-	return FastHashInternal::FastHashFn( hash, (const char *)data, buffer->Length );
+	return GetHashCode( hash, buffer, buffer->Length );
 }
 
 unsigned int FastHash::GetHashCode( unsigned int hash, array<unsigned char> ^buffer, int length )
 {
+	if ( length < 0 || length > buffer->Length )
+		throw gcnew ArgumentOutOfRangeException( "length" );
+	if ( length == 0 )
+		return 0;
 	pin_ptr<unsigned char> data = &buffer[0];
 	return FastHashInternal::FastHashFn( hash, (const char *)data, length );
 }

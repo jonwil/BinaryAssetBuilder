@@ -111,9 +111,16 @@ void utalkencode( short *samples, UTENCODESTATE *state )
 	work = (float *)Simex::Allocator::Alloc( 545 * sizeof( float ) );
 	filtereddata = (float *)Simex::Allocator::Alloc( 432 * sizeof( float ) );
 	values = (int *)Simex::Allocator::Alloc( 108 * sizeof( int ) );
-	// SDK bug: A failed allocation leaves any earlier buffers allocated.
 	if ( !work || !filtereddata || !values )
+	{
+		if ( values )
+			Simex::Allocator::Free( values );
+		if ( filtereddata )
+			Simex::Allocator::Free( filtereddata );
+		if ( work )
+			Simex::Allocator::Free( work );
 		return;
+	}
 	for ( i = 0; i < 432; ++i )
 		filtereddata[i] = (float)samples[i];
 	profile = &state->profile;

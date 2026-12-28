@@ -657,8 +657,12 @@ namespace eastl
     template <typename InputIterator>
     inline void vector<T, Allocator>::assign(InputIterator first, InputIterator last)
     {
+#ifdef EA_VIEWER_RA3
+        DoAssign(first, last, typename eastl::is_integral<InputIterator>::type());
+#else
         clear();
         insert(begin(), first, last);
+#endif
     }
 
 
@@ -763,9 +767,14 @@ namespace eastl
     template <typename T, typename Allocator>
     inline void vector<T, Allocator>::resize(size_type n)
     {
+#ifdef EA_VIEWER_RA3
+        if(n > size_type(mpEnd - mpBegin))
+            insert(mpEnd, n - (mpEnd - mpBegin), value_type());
+#else
         const difference_type nPrevSize = mpEnd - mpBegin;
         if(n > nPrevSize)
             insert(end(), n - nPrevSize, value_type());
+#endif
         else
             erase(begin() + n, end());
     }

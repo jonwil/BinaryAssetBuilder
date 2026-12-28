@@ -1977,8 +1977,8 @@ void CMpegLayer3Base::Hybrid( int ch, int gr, float xr[][18][4] )
 		}
 		else
 		{
-			// SDK bug: sizeof( xr ) clears only a pointer's worth of samples and decoding continues.
-			memset( xr, 0, sizeof( xr ) );
+			memset( xr, 0, sizeof( PrevBlockX4 ) );
+			return;
 		}
 	}
 

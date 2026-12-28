@@ -98,8 +98,8 @@ static int parsefilterdata( char *data, FILTERPROFILE *profile )
 	{
 		if ( i >= MAXPOINTS )
 			return -1;
-		// SDK bug: A malformed point leaves the frequency or amplitude uninitialised.
-		sscanf( data, "%f %f", &profile->frequency[i], &profile->amplitude[i] );
+		if ( sscanf( data, "%f %f", &profile->frequency[i], &profile->amplitude[i] ) != 2 )
+			return -1;
 		advanceoneline( &data );
 		if ( profile->frequency[i] == 1.0f )
 		{

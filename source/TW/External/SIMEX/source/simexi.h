@@ -407,6 +407,7 @@ void SIMEXI_warningcb( char *format, ... );
 void SIMEXI_progresscb( int percent );
 int SIMEXI_rendermodesupported( int fileformat, SSOUND *sound );
 int SIMEXI_addssound( SINFO *info, int element );
+SINFO *SIMEXI_allocatesinfo();
 int SIMEXI_allocatetracks( SSOUND *sound );
 void SIMEXI_resetcompstate( SCOMPSTATE *compstate );
 int SIMEXI_allocatecompstate( SCOMPSTATE *compstate[], int channels );

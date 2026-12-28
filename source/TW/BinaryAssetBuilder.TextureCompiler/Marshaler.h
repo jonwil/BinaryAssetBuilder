@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include <algorithm>
 #include <memory>
 #include <string>
@@ -73,7 +75,7 @@ struct NullState
 namespace Utils
 {
 
-unsigned int Tokenize( std::auto_ptr<char> &buffer, const char *text );
+unsigned int Tokenize( std::vector<char> &buffer, const char *text );
 char CharToLower( char src );
 
 }
@@ -102,11 +104,10 @@ void Marshal( const char *text, int &object, S &state )
 	object = atoi( text );
 }
 
-// SDK bug: "%du" reads a signed number and expects a 'u' after it.
 template <class S>
 void Marshal( const char *text, unsigned int &object, S &state )
 {
-	sscanf( text, "%du", &object );
+	sscanf( text, "%u", &object );
 }
 
 template <class S>
@@ -219,13 +220,13 @@ void Marshal( INode *node, Relo::List<T> &destList, Relo::Tracker &tracker )
 template <class T>
 void Marshal( const char *text, Relo::List<T> &target, Relo::Tracker &tracker )
 {
-	std::auto_ptr<char> buffer;
+	std::vector<char> buffer;
 	unsigned int count = Utils::Tokenize( buffer, text );
 	if ( !count )
 		return;
 	target.m_count = tracker.ByteSwapped( count );
 	tracker.Push( &target.m_items, count );
-	const char *token = buffer.get();
+	const char *token = &buffer[0];
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		Marshal( token, target.m_items[i], tracker );
@@ -272,11 +273,11 @@ void Marshal( const char *text, TypedAssetId<T> &reference, Relo::Tracker &track
 template <class E, unsigned int N>
 void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 {
-	std::auto_ptr<char> buffer;
+	std::vector<char> buffer;
 	unsigned int count = Utils::Tokenize( buffer, text );
 	if ( !count )
 		return;
-	const char *token = buffer.get();
+	const char *token = &buffer[0];
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		unsigned int length = strlen( token ) + 1;
@@ -297,8 +298,9 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 		{
 			for ( unsigned int span = 0; span < BitFlags<N, E>::NumSpans; span++ )
 			{
-				target.m_Value[span] = 0xFFFFFFFF;
+				target.m_Value[span] = set ? 0xFFFFFFFF : 0;
 			}
+			token += length;
 			continue;
 		}
 		E value = (E)-1;
@@ -307,12 +309,11 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 		{
 			if ( set )
 			{
-				target.m_Value[(unsigned int)value / 32] |= 1 << ( (unsigned int)value % 32 );
+				target.m_Value[(unsigned int)value / 32] |= 1u << ( (unsigned int)value % 32 );
 			}
 			else
 			{
-				// SDK bug: a flag that is not set is set, not left clear.
-				target.m_Value[(unsigned int)value / 32] ^= 1 << ( (unsigned int)value % 32 );
+				target.m_Value[(unsigned int)value / 32] &= ~( 1u << ( (unsigned int)value % 32 ) );
 			}
 		}
 		token += length;

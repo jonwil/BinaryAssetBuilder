@@ -287,7 +287,7 @@ namespace BinaryAssetBuilder.Core
 				entry.TypeHash = instance.Handle.TypeHash;
 				entry.InstanceHash = instance.Handle.InstanceHash;
 				entry.AssetReferenceOffset = referenceOffset;
-				entry.AssetReferenceCount = instance.ReferencedInstances.Count;
+				entry.AssetReferenceCount = instance.ValidatedReferencedInstances.Count;
 				entry.NameOffset = assetNames.AddName(instance.Handle.Name);
 				entry.SourceFileNameOffset = sourceFileNames.AddName(instance.Document.LogicalSourcePath);
 				if (AssetLocation.BasePatchStream == asset.GetLocation(AssetLocation.BasePatchStream, AssetLocationOption.None))
@@ -325,9 +325,8 @@ namespace BinaryAssetBuilder.Core
 					{
 						throw new InvalidOperationException("Reference File Paths must be relative!");
 					}
-					// SDK bug: the lower-cased and back-slashed strings are thrown away.
-					referencePath.ToLower();
-					referencePath.Replace('/', '\\');
+					referencePath = referencePath.ToLowerInvariant();
+					referencePath = referencePath.Replace('/', '\\');
 					referencedManifests.AddReference(referencePath, false);
 				}
 			}
@@ -363,7 +362,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				int chunkSize = (length > LinkedBufferSize) ? LinkedBufferSize : length;
 				int bytesRead = source.Read(_LinkedBuffer, 0, chunkSize);
-				if (bytesRead != chunkSize)
+				if (bytesRead == 0)
 				{
 					throw new BinaryAssetBuilderException(ErrorCode.InternalError, "Requested more bytes to read than available.");
 				}
@@ -555,8 +554,7 @@ namespace BinaryAssetBuilder.Core
 						ExtendedTypeInformation typeInfo = _DocumentProcessor.Plugins.GetExtendedTypeInformation(asset.Handle.TypeId);
 						if (typeInfo.HasCustomData)
 						{
-							// SDK bug: the custom data is looked for among the assets, so the old file stays.
-							File.Delete(Path.Combine(_AssetDirectory, asset.Handle.FileBase) + ".cdata");
+							File.Delete(Path.Combine(_CustomDataDirectory, asset.Handle.FileBase) + ".cdata");
 						}
 					}
 				}

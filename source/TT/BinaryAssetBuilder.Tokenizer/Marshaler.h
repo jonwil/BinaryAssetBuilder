@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "FastHash.h"
 #include <EASTL/algorithm.h>
 #include <EASTL/string.h>
@@ -133,11 +135,10 @@ bool IsEqual( const eastl::string &left, const char *right )
 	return left == eastl::string( right );
 }
 
-unsigned int Tokenize( std::auto_ptr<char> &buffer, const char *text )
+unsigned int Tokenize( std::vector<char> &buffer, const char *text )
 {
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	buffer.reset( new char[strlen( text ) + 1] );
-	char *dest = buffer.get();
+	buffer.resize( strlen( text ) + 1 );
+	char *dest = &buffer[0];
 	unsigned int count = 0;
 	while ( *text )
 	{
@@ -384,13 +385,13 @@ void Marshal( INode *node, Relo::List<T> &destList, Relo::Tracker &tracker )
 template <class T>
 void Marshal( const char *text, Relo::List<T> &target, Relo::Tracker &tracker )
 {
-	std::auto_ptr<char> buffer;
+	std::vector<char> buffer;
 	unsigned int count = Utils::Tokenize( buffer, text );
 	if ( !count )
 		return;
 	target.m_count = count;
 	tracker.Push( &target.m_items, count );
-	const char *token = buffer.get();
+	const char *token = &buffer[0];
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		Marshal( token, target.m_items[i], tracker );
@@ -436,11 +437,11 @@ void Marshal( const char *text, TypedAssetId<T> &reference, Relo::Tracker &track
 template <class E, unsigned int N>
 void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 {
-	std::auto_ptr<char> buffer;
+	std::vector<char> buffer;
 	unsigned int count = Utils::Tokenize( buffer, text );
 	if ( !count )
 		return;
-	const char *token = buffer.get();
+	const char *token = &buffer[0];
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		unsigned int length = strlen( token ) + 1;
@@ -461,9 +462,9 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 		{
 			for ( unsigned int span = 0; span < BitFlags<N, E>::NumSpans; span++ )
 			{
-				target.m_Value[span] = 0xFFFFFFFF;
+				target.m_Value[span] = set ? 0xFFFFFFFF : 0;
 			}
-			// SDK bug: the token is not advanced, so every one after ALL is read as ALL again.
+			token += length;
 			continue;
 		}
 		E value;
@@ -472,12 +473,11 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 		{
 			if ( set )
 			{
-				target.m_Value[(unsigned int)value >> 5] |= 1 << ( value & 31 );
+				target.m_Value[(unsigned int)value >> 5] |= 1u << ( value & 31 );
 			}
 			else
 			{
-				// SDK bug: toggles the bit rather than clearing it.
-				target.m_Value[(unsigned int)value >> 5] ^= 1 << ( value & 31 );
+				target.m_Value[(unsigned int)value >> 5] &= ~( 1u << ( value & 31 ) );
 			}
 		}
 		token += length;

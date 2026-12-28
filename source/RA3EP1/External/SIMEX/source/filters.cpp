@@ -89,11 +89,23 @@ int SIMEX_filtertimestretchgensbsound( SSOUND *sound, int window )
 		return -1;
 	}
 
+	if ( length <= 0 || sound->numsamples < 2 * length )
+		return -1;
 	sound->tssize = tssidebandmemneeded( sound->numsamples, length );
 	for ( int channel = 0; channel < sound->channels; ++channel )
 	{
-		// SDK bug: The sideband header is written even when the sound has fewer than two windows.
 		sound->tsdata[channel] = Simex::Allocator::Alloc( sound->tssize );
+		if ( !sound->tsdata[channel] )
+		{
+			while ( channel > 0 )
+			{
+				--channel;
+				Simex::Allocator::Free( sound->tsdata[channel] );
+				sound->tsdata[channel] = NULL;
+			}
+			sound->tssize = 0;
+			return -1;
+		}
 		tssidebandgenerate( sound->numsamples, length, sound->sample[channel], (unsigned char *)sound->tsdata[channel] );
 	}
 	return 0;
@@ -314,8 +326,7 @@ int SIMEX_filterclipsectionsound( SSOUND *sound, int startframe, int frames )
 			{
 				if ( startframe >= 0 )
 				{
-					// SDK bug: A marker one frame beyond the clipped sound is kept.
-					if ( markerlist->marker[j]->position >= startframe && markerlist->marker[j]->position <= startframe + frames )
+					if ( markerlist->marker[j]->position >= startframe && markerlist->marker[j]->position < startframe + frames )
 						markerlist->marker[j]->position -= startframe;
 					else
 					{
@@ -361,7 +372,10 @@ int SIMEX_filterremovesilentvagblocks( SSOUND *sound )
 	int tail = 28;
 	if ( sound->samplerep != SIMEX_VAG_BLK )
 		return 0;
-	// SDK bug: Both scans assume there is at least one full block.
+	if ( sound->numsamples < 28 )
+		return 0;
+	if ( sound->numsamples < 56 )
+		tail = 0;
 	for ( i = 0; i < sound->channels; ++i )
 	{
 		for ( j = 0; j < 28; ++j )

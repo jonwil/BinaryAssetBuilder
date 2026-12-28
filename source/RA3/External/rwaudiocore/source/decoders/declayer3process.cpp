@@ -257,8 +257,8 @@ bool Layer3Dec::GetSideInfo()
 				}
 				else if ( gi->blockType == 2 && !gi->mixedBlockFlag )
 				{
-					// SDK bug: the short block leaves region1Count unchanged.
 					gi->region0Count = 8;
+					gi->region1Count = 12;
 				}
 				else
 				{
@@ -834,8 +834,8 @@ int Layer3Dec::Decode( float **ppSamples )
 	{
 		GetBits( 16 );
 	}
-	// SDK bug: decoding continues even if the side information is invalid.
-	GetSideInfo();
+	if ( !GetSideInfo() )
+		return -1;
 
 	int slots;
 	if ( !mLSF )

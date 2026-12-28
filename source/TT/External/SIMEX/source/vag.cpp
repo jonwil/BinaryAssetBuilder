@@ -72,14 +72,13 @@ int infovag( SINSTANCE *instance, SINFO **info, int element )
 		goto exit;
 	}
 	result = 0;
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	sinfo = *info;
 	if ( !sinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		goto exit;
 	}
-	SIMEX_defaultsinfo( sinfo );
 	cursound = sinfo->sound[0];
 	cursound->samplerate = Simex::FileHandle::GetM( &head.samplerate, 4 );
 	cursound->channels = 1;

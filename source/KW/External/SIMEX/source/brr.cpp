@@ -26,6 +26,8 @@ int sencodebrrblock( short *src, unsigned char *dest, int *history1, int *histor
 	int i;
 	double sample;
 	int predictor = 0;
+	if ( !( mask & 31 ) )
+		mask = 1;
 
 	if ( format == SIMEX_EAXA_BLK )
 	{
@@ -79,7 +81,6 @@ int sencodebrrblock( short *src, unsigned char *dest, int *history1, int *histor
 	}
 	*history1 = prev1;
 	*history2 = prev2;
-	// SDK bug: An empty filter mask leaves the predictor's error and residuals uninitialised.
 	scaled = (int)errors[predictor];
 	if ( scaled > 32767 )
 		scaled = 32767;

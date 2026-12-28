@@ -183,21 +183,20 @@ namespace BinaryAssetBuilder
 
 			public bool SetupSettings(string[] args)
 			{
+				Settings configured = ConfigurationManager.GetSection("assetbuilder") as Settings;
 				if (args.Length > 0 && args[0] == "/?")
 				{
-					CommandLineOptionProcessor helpProcessor = new CommandLineOptionProcessor(Settings.Current);
+					CommandLineOptionProcessor helpProcessor = new CommandLineOptionProcessor(configured ?? new Settings());
 					Console.WriteLine(BinaryAssetBuilder.GetApplicationVersionString());
 					Console.WriteLine("Usage: BinaryAssetBuilder {0}\n", helpProcessor.GetCommandLineHintText());
 					Console.WriteLine(helpProcessor.GetCommandLineHelpText(Console.LargestWindowWidth));
 					return false;
 				}
-				Settings configured = ConfigurationManager.GetSection("assetbuilder") as Settings;
-				// SDK bug: the section is cloned before it is checked, so a missing one throws a NullReferenceException.
-				Settings.Current = (Settings)configured.Clone();
-				if (Settings.Current == null)
+				if (configured == null)
 				{
 					throw new ApplicationException("BinaryAssetBuilder configuration not found.");
 				}
+				Settings.Current = (Settings)configured.Clone();
 				if (args.Length != 0)
 				{
 					CommandLineOptionProcessor optionProcessor = new CommandLineOptionProcessor(Settings.Current);

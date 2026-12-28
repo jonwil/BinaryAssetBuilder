@@ -102,14 +102,29 @@ EncoderHelper *EncoderHelper::CreateInstance( void *sound, int guid )
 {
 	SSOUND *snd = (SSOUND *)sound;
 	EncoderHelper *encoder = (EncoderHelper *)Allocator::Alloc( sizeof( EncoderHelper ) );
+	if ( !encoder )
+		return NULL;
 	encoder = new ( encoder ) EncoderHelper();
 	System *pSystem = System::GetInstance();
+	if ( !pSystem )
+	{
+		Allocator::Free( encoder );
+		return NULL;
+	}
 	pSystem->Lock();
-	// SDK bug: the allocation is not checked before the encoder is used.
 	encoder->mpEncoderRegistry = pSystem->GetEncoderRegistry();
-	EncoderRegistry::EncoderHandle encoderHandle = encoder->mpEncoderRegistry->GetEncoderHandle( guid );
-	encoder->mpEncoder = encoder->mpEncoderRegistry->EncoderExtendedFactory( encoderHandle, snd->channels, snd->samplerate, pSystem );
+	encoder->mpEncoder = NULL;
+	if ( encoder->mpEncoderRegistry )
+	{
+		EncoderRegistry::EncoderHandle encoderHandle = encoder->mpEncoderRegistry->GetEncoderHandle( guid );
+		encoder->mpEncoder = encoder->mpEncoderRegistry->EncoderExtendedFactory( encoderHandle, snd->channels, snd->samplerate, pSystem );
+	}
 	pSystem->Unlock();
+	if ( !encoder->mpEncoder )
+	{
+		Allocator::Free( encoder );
+		return NULL;
+	}
 	encoder->mpBuffer = NULL;
 	encoder->mpFlushBuffer = NULL;
 	encoder->mBufferSize = 0;
@@ -140,12 +155,22 @@ void EncoderHelper::SetIsChunked( bool isChunked )
 int EncoderHelper::Encode( short *samples[], unsigned char **data, int numSamples, int *numBytes, void *sound,
 	unsigned char **seekData, int *numSeekBytes )
 {
+	mEncoded = false;
+	*numBytes = 0;
+	*data = NULL;
+	*numSeekBytes = 0;
+	*seekData = NULL;
 	int bufferSize = mpEncoder->GetEncodeMemoryRequired( numSamples );
 	if ( mBufferSize < bufferSize )
 	{
 		if ( mBufferSize )
 			Allocator::Free( mpBuffer );
 		mpBuffer = (unsigned char *)Allocator::Alloc( bufferSize );
+		if ( !mpBuffer )
+		{
+			mBufferSize = 0;
+			return -1;
+		}
 		mBufferSize = bufferSize;
 	}
 	int seekBufferSize = mpEncoder->GetSeekMemoryRequired( numSamples );
@@ -154,6 +179,11 @@ int EncoderHelper::Encode( short *samples[], unsigned char **data, int numSample
 		if ( mSeekBufferSize )
 			Allocator::Free( mpSeekBuffer );
 		mpSeekBuffer = (unsigned char *)Allocator::Alloc( seekBufferSize );
+		if ( !mpSeekBuffer )
+		{
+			mSeekBufferSize = 0;
+			return -1;
+		}
 		mSeekBufferSize = seekBufferSize;
 	}
 	SSOUND *snd = (SSOUND *)sound;
@@ -169,6 +199,8 @@ int EncoderHelper::Encode( short *samples[], unsigned char **data, int numSample
 
 	int numEncoded = 0;
 	numEncoded = mpEncoder->Encode( samples, mpBuffer, numSamples, numBytes, mpSeekBuffer, numSeekBytes );
+	if ( numEncoded < 0 )
+		return -1;
 	*data = mpBuffer;
 	*seekData = mpSeekBuffer;
 	mpFlushBuffer = mpBuffer + *numBytes;

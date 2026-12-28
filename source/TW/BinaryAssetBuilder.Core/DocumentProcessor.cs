@@ -174,8 +174,7 @@ namespace BinaryAssetBuilder.Core
 				_Tracer.TraceInfo("Single file mode enabled.");
 				Settings.Current.BuildCache = false;
 			}
-			// SDK bug: the two states are named the wrong way round.
-			_Tracer.TraceData("Build Cache Status: {0}", Settings.Current.BuildCache ? "Disabled" : "Active");
+			_Tracer.TraceData("Build Cache Status: {0}", Settings.Current.BuildCache ? "Active" : "Disabled");
 			if (Settings.Current.SessionCache)
 			{
 				_SessionCachePath = Path.Combine(settings.SessionCacheDirectory, string.Format("BinaryAssetBuilder.SessionCache.{0}.xml", settings.TargetPlatform));

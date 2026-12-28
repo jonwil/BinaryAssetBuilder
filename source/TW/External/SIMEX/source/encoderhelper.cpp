@@ -13,14 +13,31 @@ EncoderHelper *EncoderHelper::CreateInstance( void *sound, int guid )
 {
 	SSOUND *snd = (SSOUND *)sound;
 	EncoderHelper *encoder = (EncoderHelper *)galloc( sizeof( EncoderHelper ) );
+	if ( !encoder )
+		return NULL;
 	encoder = new ( encoder ) EncoderHelper();
 	System *pSystem = System::GetInstance();
+	if ( !pSystem )
+	{
+		gfree( encoder );
+		return NULL;
+	}
 	pSystem->Lock();
-	// SDK bug: the allocation is not checked before the encoder is used.
 	encoder->mpEncoderRegistry = pSystem->GetEncoderRegistry();
-	EncoderRegistry::EncoderHandle encoderHandle = encoder->mpEncoderRegistry->GetEncoderHandle( guid );
-	encoder->mpEncoder = encoder->mpEncoderRegistry->EncoderExtendedFactory( encoderHandle, snd->channels, snd->samplerate, pSystem );
+	encoder->mpEncoder = NULL;
+	if ( encoder->mpEncoderRegistry )
+	{
+		EncoderRegistry::EncoderHandle encoderHandle = encoder->mpEncoderRegistry->GetEncoderHandle( guid );
+		encoder->mpEncoder = encoder->mpEncoderRegistry->EncoderExtendedFactory( encoderHandle, snd->channels, snd->samplerate, pSystem );
+	}
 	pSystem->Unlock();
+	if ( !encoder->mpEncoder )
+	{
+		gfree( encoder );
+		return NULL;
+	}
+	encoder->mpBuffer = NULL;
+	encoder->mpFlushBuffer = NULL;
 	encoder->mBufferSize = 0;
 	encoder->mEncoded = false;
 	return encoder;
@@ -33,12 +50,20 @@ float EncoderHelper::GetAverageDataRate()
 
 int EncoderHelper::Encode( short *samples[], unsigned char **data, int numSamples, int *numBytes, void *sound )
 {
+	mEncoded = false;
+	*numBytes = 0;
+	*data = NULL;
 	int bufferSize = mpEncoder->GetEncodeMemoryRequired( numSamples );
 	if ( mBufferSize < bufferSize )
 	{
 		if ( mBufferSize )
 			gfree( mpBuffer );
 		mpBuffer = (unsigned char *)galloc( bufferSize );
+		if ( !mpBuffer )
+		{
+			mBufferSize = 0;
+			return -1;
+		}
 		mBufferSize = bufferSize;
 	}
 	SSOUND *snd = (SSOUND *)sound;
@@ -54,6 +79,8 @@ int EncoderHelper::Encode( short *samples[], unsigned char **data, int numSample
 
 	int numEncoded = 0;
 	numEncoded = mpEncoder->Encode( samples, mpBuffer, numSamples, numBytes );
+	if ( numEncoded < 0 )
+		return -1;
 	*data = mpBuffer;
 	mpFlushBuffer = mpBuffer + *numBytes;
 	mEncoded = true;

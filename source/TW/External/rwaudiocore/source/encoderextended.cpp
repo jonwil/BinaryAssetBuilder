@@ -65,6 +65,8 @@ int EncoderExtended::Encode( short *ppSrc[], unsigned char *pDst, int numSamples
 	float tempBuffer[MAX_CHANNELS * BLOCK_SIZE];
 	int numSamplesToEncode;
 	int numBytes;
+	if ( mpEncoder->GetChannels() > MAX_CHANNELS )
+		return -1;
 	for ( int i = 0; i < mpEncoder->GetChannels(); i++ )
 	{
 		pSrcChannels[i] = ppSrc[i];
@@ -74,7 +76,11 @@ int EncoderExtended::Encode( short *ppSrc[], unsigned char *pDst, int numSamples
 	{
 		numSamplesToEncode = numSamples < BLOCK_SIZE ? numSamples : BLOCK_SIZE;
 		TranslateS16ToF32( pSrcChannels, tempBuffer, mpEncoder->GetChannels(), numSamplesToEncode );
-		encoded += mpEncoder->Encode( tempBuffer, pDst, numSamplesToEncode, &numBytes );
+		numBytes = 0;
+		int count = mpEncoder->Encode( tempBuffer, pDst, numSamplesToEncode, &numBytes );
+		if ( count < 0 )
+			return -1;
+		encoded += count;
 		*pNumBytes += numBytes;
 		pDst += numBytes;
 		numSamples -= BLOCK_SIZE;

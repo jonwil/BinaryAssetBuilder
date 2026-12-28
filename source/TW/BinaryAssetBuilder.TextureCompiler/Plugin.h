@@ -1,4 +1,5 @@
 #pragma once
+#include "../../AnsiString.h"
 
 using namespace System;
 using namespace System::IO;
@@ -241,8 +242,8 @@ public:
 		else if ( outputFormat == "R5G6B5" )
 			format = "D3DFMT_R5G6B5";
 
-		// SDK bug: the copy of the path is never freed.
-		const char *path = (const char *)Marshal::StringToHGlobalAnsi( fileName ).ToPointer();
+		AnsiString pathText( fileName );
+		const char *path = pathText.Get();
 		bool generateMipMaps = Boolean::Parse( declaration->Node->Attributes["GenerateMipMaps"]->Value );
 		String ^type = declaration->Node->Attributes["Type"]->Value;
 		bool allowAutomaticResize = Boolean::Parse( declaration->Node->Attributes["AllowAutomaticResize"]->Value );
@@ -264,8 +265,8 @@ public:
 				if ( IsValidTexture( declaration, image ) )
 				{
 					format = GuessProperFormat( declaration, hasAlpha, image, format );
-					// SDK bug: the copy of the format's name is never freed.
-					const char *xenonFormat = (const char *)Marshal::StringToHGlobalAnsi( format ).ToPointer();
+					AnsiString xenonFormatText( format );
+					const char *xenonFormat = xenonFormatText.Get();
 					if ( type == "VolumeTexture" )
 					{
 						g_Bundler->Process3DTexture( image, xenonFormat, levels );

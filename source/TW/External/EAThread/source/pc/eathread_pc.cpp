@@ -177,8 +177,12 @@ EA::Thread::ThreadId EA::Thread::GetThreadId()
 EA::Thread::SysThreadId EA::Thread::GetSysThreadId( ThreadId id )
 {
 	typedef DWORD ( WINAPI *GetThreadIdFunc )( HANDLE hThread );
-	// SDK bug: NtQueryInformationThread is __stdcall but called as __cdecl, so its arguments are popped twice and only the frame pointer puts the stack right.
+#ifdef EA_VIEWER_ORIGINAL
+	// SDK bug: the TW viewer pops the five arguments again after the Win32 call.
 	typedef LONG ( *NtQueryInformationThreadFunc )( HANDLE hThread, int threadInformationClass, void *pThreadInformation, ULONG threadInformationLength, ULONG *pReturnLength );
+#else
+	typedef LONG ( WINAPI *NtQueryInformationThreadFunc )( HANDLE hThread, int threadInformationClass, void *pThreadInformation, ULONG threadInformationLength, ULONG *pReturnLength );
+#endif
 
 	struct THREAD_BASIC_INFORMATION
 	{

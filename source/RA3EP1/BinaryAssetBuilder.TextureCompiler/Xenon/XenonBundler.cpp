@@ -124,27 +124,28 @@ void XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 		{
 			D3DTexture *pTexture = NULL;
 			hr = D3DXCreateTextureFromFile( pDevice, strFilename, &pTexture );
-			ProcessDDSTexture( pTexture );
+			if ( SUCCEEDED( hr ) && pTexture )
+				ProcessDDSTexture( pTexture );
 			if ( pTexture )
 				pTexture->Release();
 			break;
 		}
 	case D3DRTYPE_CUBETEXTURE:
 		{
-			// SDK bug: the pointer is not cleared first, so a failed load releases garbage.
-			D3DCubeTexture *pCubeTexture;
+			D3DCubeTexture *pCubeTexture = NULL;
 			hr = D3DXCreateCubeTextureFromFile( pDevice, strFilename, &pCubeTexture );
-			ProcessDDSCubeTexture( pCubeTexture );
+			if ( SUCCEEDED( hr ) && pCubeTexture )
+				ProcessDDSCubeTexture( pCubeTexture );
 			if ( pCubeTexture )
 				pCubeTexture->Release();
 			break;
 		}
 	case D3DRTYPE_VOLUMETEXTURE:
 		{
-			// SDK bug: the pointer is not cleared first, so a failed load releases garbage.
-			D3DVolumeTexture *pVolumeTexture;
+			D3DVolumeTexture *pVolumeTexture = NULL;
 			hr = D3DXCreateVolumeTextureFromFile( pDevice, strFilename, &pVolumeTexture );
-			ProcessDDSVolumeTexture( pVolumeTexture );
+			if ( SUCCEEDED( hr ) && pVolumeTexture )
+				ProcessDDSVolumeTexture( pVolumeTexture );
 			if ( pVolumeTexture )
 				pVolumeTexture->Release();
 			break;

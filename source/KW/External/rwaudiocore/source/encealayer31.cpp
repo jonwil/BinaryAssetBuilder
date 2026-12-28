@@ -175,8 +175,9 @@ int EaLayer3Enc::ParseMP3header(unsigned int hdr, GplLame::MPEGAUDIOHDR *pmah)
 
 lame_global_flags *EaLayer3Enc::InitLAYER3(GplLame::EALAYER3STRUCT *pLameStruct, int numchannels)
 {
-	lame_global_flags *pgf;
-	int retVal = (int)(pLameStruct->state = (pgf = lame_init()));
+	lame_global_flags *pgf = lame_init();
+	if (!pgf)
+		return 0;
 	pLameStruct->state = pgf;
 	pLameStruct->hdr = 0;
 	pLameStruct->bufferoffset = 0;
@@ -208,7 +209,8 @@ lame_global_flags *EaLayer3Enc::InitLAYER3(GplLame::EALAYER3STRUCT *pLameStruct,
 	pgf->bWriteVbrTag = 0;
 	pgf->lowpassfreq = 0;
 
-	retVal = lame_init_params(pgf);
+	if (lame_init_params(pgf) < 0)
+		return 0;
 
 	pLameStruct->mah.version = static_cast<unsigned char>(pgf->version);
 	return (lame_global_flags *)(pLameStruct->state);
@@ -216,6 +218,8 @@ lame_global_flags *EaLayer3Enc::InitLAYER3(GplLame::EALAYER3STRUCT *pLameStruct,
 
 Encoder *EaLayer3Enc::CreateInstance(int numchannels, int sampleRate, System *pSystem)
 {
+	if (numchannels <= 0 || sampleRate <= 0)
+		return 0;
 	GplLame::DisplayVersion();
 	EaLayer3Enc	*pThis;
 	pSystem->New(&pThis, 0, 16);
@@ -239,11 +243,17 @@ Encoder *EaLayer3Enc::CreateInstance(int numchannels, int sampleRate, System *pS
 	}
 
 	pThis->lamestructarray = (GplLame::EALAYER3STRUCT *)pSystem->Alloc(pThis->numencoderinstances * sizeof(GplLame::EALAYER3STRUCT), 0, 16);
+	pThis->sourcedatapadding = 0;
+	pThis->granule2tempstorage = 0;
+	if (!pThis->lamestructarray)
+		goto abort;
 	memset(pThis->lamestructarray, 0x00,pThis->numencoderinstances * sizeof(GplLame::EALAYER3STRUCT));
 	pThis->sourcedatapadding = (short *)pSystem->Alloc((pThis->numencoderinstances * 2) * sizeof(short), 0, 16);
 	unsigned int MAX_BYTES_EALAYER3FRAME = 6000;
 	pThis->granule2tempstoragesize = pThis->numencoderinstances * MAX_BYTES_EALAYER3FRAME;
 	pThis->granule2tempstorage = (unsigned char *)pSystem->Alloc(pThis->granule2tempstoragesize, 0, 16);
+	if (!pThis->sourcedatapadding || !pThis->granule2tempstorage)
+		goto abort;
 	pThis->granule2bytes = 0;
 	pThis->sourcedata = 0;
 	pThis->residualsamples = 0;
@@ -258,13 +268,19 @@ Encoder *EaLayer3Enc::CreateInstance(int numchannels, int sampleRate, System *pS
 abort:
 	if (pThis)
 	{
+		if (pThis->sourcedatapadding)
+			pSystem->Free(pThis->sourcedatapadding);
+		if (pThis->granule2tempstorage)
+			pSystem->Free(pThis->granule2tempstorage);
+		if (pThis->lamestructarray)
+			pSystem->Free(pThis->lamestructarray);
 		pSystem->Delete(pThis);
 	}
 
 	return 0;
 }
 
-void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
+bool EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 {
 	lame_global_flags *pgf;
 	GplLame::EALAYER3STRUCT *pLameStruct;
@@ -289,6 +305,8 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 			}
 			
 			pgf = InitLAYER3(pLameStruct, encoderChannels);
+			if (!pgf)
+				return false;
 			pLameStruct->converter.reset();
 			pLameStruct->isreset = 1;
 			pLameStruct->isfirstencodeblock = 1;
@@ -298,6 +316,8 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 			DecoderRegistry::DecoderHandle decoderHandle = pDecoderRegistry->GetDecoderHandle('EL31');
 			pLameStruct->decoder = pDecoderRegistry->DecoderExtendedFactory(decoderHandle, encoderChannels, 1, GetSystem());
 			GetSystem()->Unlock();
+			if (!pLameStruct->decoder)
+				return false;
 			tmpChannels -= 2;
 			pLameStruct++;
 		}
@@ -312,6 +332,8 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 		{
 			pLameStruct->mp3bufsize = pLameStruct->bufferoffset + newbufsize;
 			unsigned char *pTemp = (unsigned char*)GetSystem()->Alloc(pLameStruct->mp3bufsize, 0, 16);
+			if (!pTemp)
+				return false;
 
 			if (pLameStruct->mp3buffer)
 			{
@@ -320,8 +342,8 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 			}
 
 			pLameStruct->mp3buffer = pTemp;
-			pLameStruct++;
 		}
+		pLameStruct++;
 	}
 
 	int numTracks;
@@ -336,10 +358,15 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 	}
 
 	sourcedata = (short **)GetSystem()->Alloc(numTracks * sizeof(short *), 0, 16);
+	if (!sourcedata)
+		return false;
+	memset(sourcedata, 0, numTracks * sizeof(short *));
 
 	for (int i = 0; i < GetChannels(); i++)
 	{
 		sourcedata[i] = (short *)GetSystem()->Alloc(samples * sizeof(short), 0, 16);
+		if (!sourcedata[i])
+			return false;
 	}
 
 	if (GetChannels() % 2)
@@ -351,7 +378,7 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 	{
 		for (int i = 0; i < GetChannels(); i++)
 		{
-			if	(*pSrc > 1.0f)
+			if (*pSrc >= 1.0f)
 				sourcedata[i][j] = 32767;
 			else if	(*pSrc < -1.0f)
 				sourcedata[i][j] = -32768;
@@ -366,6 +393,7 @@ void EaLayer3Enc::PreEncodeSetup(float *pSrc, int samples)
 	{
 		sourcedatapadding[i] = sourcedata[i][samples - 1];
 	}
+	return true;
 }
 
 int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEncoded, int flush)
@@ -391,6 +419,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 			pLameStruct->curgranulelen = 0;
 			pLameStruct->rawsamplesbytes = pLameStruct->rawsamples * sizeof(short) * pLameStruct->numchannels;
 			pRawPtr = pLameStruct->rawintdata = (short *)GetSystem()->Alloc(pLameStruct->rawsamplesbytes, 0, 16);
+			if (!pRawPtr)
+				return -1;
 
 			for (int j = 0; j < pLameStruct->rawsamples; j++)
 			{
@@ -411,16 +441,19 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 
 		pgf = (lame_global_flags *)(pLameStruct->state);
 
+		int bytesWritten;
 		if (numSamples)
 		{
 			pgf->num_samples = numSamples;
-			pLameStruct->bufferoffset += lame_encode_buffer(pgf, sourcedata[indexArray], sourcedata[indexArray+1], numSamples, &pLameStruct->mp3buffer[pLameStruct->bufferoffset], (pLameStruct->mp3bufsize - pLameStruct->bufferoffset));
+			bytesWritten = lame_encode_buffer(pgf, sourcedata[indexArray], sourcedata[indexArray+1], numSamples, &pLameStruct->mp3buffer[pLameStruct->bufferoffset], (pLameStruct->mp3bufsize - pLameStruct->bufferoffset));
 		}
 		else
 		{
 			int paddingSamples = (EALAYER3_GRANULESAMPLES * 2) - (residualsamples % (EALAYER3_GRANULESAMPLES * 2));
 			short *pPadData0 = (short *)GetSystem()->Alloc(paddingSamples * sizeof(short), 0, 16);
 			short *pPadData1 = pPadData0;
+			if (!pPadData0)
+				return -1;
 
 			for (int padCount = 0; padCount < paddingSamples; padCount++)
 			{
@@ -430,6 +463,11 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 			if (!(pLameStruct->numchannels % 2))
 			{
 				pPadData1 = (short *)GetSystem()->Alloc(paddingSamples * sizeof(short), 0, 16);
+				if (!pPadData1)
+				{
+					GetSystem()->Free(pPadData0);
+					return -1;
+				}
 
 				for (int padCount = 0; padCount < paddingSamples; padCount++)
 				{
@@ -438,7 +476,7 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 			}
 
 			pgf->num_samples = paddingSamples;
-			pLameStruct->bufferoffset += lame_encode_buffer(pgf, pPadData0, pPadData1, paddingSamples, &pLameStruct->mp3buffer[pLameStruct->bufferoffset], (pLameStruct->mp3bufsize - pLameStruct->bufferoffset));
+			bytesWritten = lame_encode_buffer(pgf, pPadData0, pPadData1, paddingSamples, &pLameStruct->mp3buffer[pLameStruct->bufferoffset], (pLameStruct->mp3bufsize - pLameStruct->bufferoffset));
 			GetSystem()->Free(pPadData0);
 
 			if (!(pLameStruct->numchannels % 2))
@@ -447,9 +485,17 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 			}
 		}
 
+		if (bytesWritten < 0)
+			return -1;
+		pLameStruct->bufferoffset += bytesWritten;
 		if (flush)
 		{
-			pLameStruct->bufferoffset += lame_encode_finish(pgf, &pLameStruct->mp3buffer[pLameStruct->bufferoffset], pLameStruct->mp3bufsize);
+			bytesWritten = lame_encode_finish(pgf, &pLameStruct->mp3buffer[pLameStruct->bufferoffset],
+				pLameStruct->mp3bufsize - pLameStruct->bufferoffset);
+			pLameStruct->state = 0;
+			if (bytesWritten < 0)
+				return -1;
+			pLameStruct->bufferoffset += bytesWritten;
 		}
 
 		pLameStruct++;
@@ -464,7 +510,7 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 
 		for (int i = 0; i < numencoderinstances; i++)
 		{
-			if (pLameStruct->bufferoffset == 0)
+			if (pLameStruct->bufferoffset < 4)
 			{
 				continueParsing = 0;
 			}
@@ -473,7 +519,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 				if (pLameStruct->hdr == 0)
 				{
 					pLameStruct->hdr = (pLameStruct->mp3buffer[0]<<24) + (pLameStruct->mp3buffer[1]<<16) + (pLameStruct->mp3buffer[2]<<8) + pLameStruct->mp3buffer[3];
-					errorCode = ParseMP3header(pLameStruct->hdr, &pLameStruct->mah);
+					if (!ParseMP3header(pLameStruct->hdr, &pLameStruct->mah))
+						return -1;
 				}
 				if (pLameStruct->bufferoffset < pLameStruct->mah.framebytes)
 				{
@@ -497,6 +544,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 		for (int i = 0; i < numencoderinstances; i++)
 		{
 			errorCode = pLameStruct->converter.parse(pLameStruct->mp3buffer);
+			if (errorCode <= 0)
+				return -1;
 			numGranules = pLameStruct->converter.getgranulecount();
 
 			for (int j = 0; j < numGranules; j++)
@@ -548,6 +597,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 						if (!pLameStruct->tempgranule)
 						{
 							pLameStruct->tempgranule = (unsigned char *)GetSystem()->Alloc(2 * 10000 * sizeof(unsigned char), 0, 16);
+							if (!pLameStruct->tempgranule)
+								return -1;
 						}
 
 						pLameStruct->tempgranule[pLameStruct->curgranulelen] = 0;
@@ -558,6 +609,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 					{
 						int samplesToDecode = pLameStruct->rawsamples;
 						float *tempDecodedData = (float *)GetSystem()->Alloc(2 * samplesToDecode * sizeof(float), 0, 16);
+						if (!tempDecodedData)
+							return -1;
 						pLameStruct->tempgranule[pLameStruct->curgranulelen] = 0;
 						memcpy(&pLameStruct->tempgranule[pLameStruct->curgranulelen + 1], pGranule, granule_len);
 						Decoder::FeedType feedType;
@@ -584,7 +637,7 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 						pLameStruct->tempgranule = 0;
 						pLameStruct->curgranulelen = 0;
 
-						float fadeRate = 1.0f / (pLameStruct->rawsamples - 1);
+						float fadeRate = pLameStruct->rawsamples > 1 ? 1.0f / (pLameStruct->rawsamples - 1) : 0.0f;
 						float fade = 0.0f;
 						float *pDecodedData = tempDecodedData;
 						pRawPtr = pLameStruct->rawintdata;
@@ -652,7 +705,7 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 			}
 
 			int bytesToMove = pLameStruct->bufferoffset - pLameStruct->mah.framebytes;
-			memcpy(pLameStruct->mp3buffer, &pLameStruct->mp3buffer[pLameStruct->mah.framebytes], bytesToMove);
+			memmove(pLameStruct->mp3buffer, &pLameStruct->mp3buffer[pLameStruct->mah.framebytes], bytesToMove);
 			pLameStruct->bufferoffset -= pLameStruct->mah.framebytes;
 			pLameStruct->hdr = 0;
 			pLameStruct++;
@@ -690,6 +743,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 		{
 
 			pTempEncodedData = (unsigned char*)GetSystem()->Alloc((bufferedencodeddatabytes + *bytesEncoded), 0, 16);
+			if (!pTempEncodedData)
+				return -1;
 			memcpy(pTempEncodedData, bufferedencodeddata, bufferedencodeddatabytes);
 			GetSystem()->Free(bufferedencodeddata);
 			bufferedencodeddata = pTempEncodedData;
@@ -698,6 +753,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 		else
 		{
 			pTempEncodedData = (unsigned char*)GetSystem()->Alloc(*bytesEncoded, 0, 16);
+			if (!pTempEncodedData)
+				return -1;
 			bufferedencodeddata = pTempEncodedData;
 		}
 
@@ -710,12 +767,8 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 	{
 		if (bufferedencodeddatabytes > 0)
 		{
-			pTempEncodedData = (unsigned char*)GetSystem()->Alloc(*bytesEncoded, 0, 16);
-			memcpy(pTempEncodedData, pStartingDst, *bytesEncoded);
+			memmove(pStartingDst + bufferedencodeddatabytes, pStartingDst, *bytesEncoded);
 			memcpy(pStartingDst, bufferedencodeddata, bufferedencodeddatabytes);
-			pStartingDst += bufferedencodeddatabytes;
-			memcpy(pStartingDst, pTempEncodedData, *bytesEncoded);
-			GetSystem()->Free(pTempEncodedData);
 			*bytesEncoded += bufferedencodeddatabytes;
 			bufferedencodeddatabytes = 0;
 			GetSystem()->Free(bufferedencodeddata);
@@ -727,82 +780,80 @@ int EaLayer3Enc::EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEnco
 
 int EaLayer3Enc::Encode(float *pSrc, unsigned char *pDst, int samples, int *bytesEncoded)
 {
-	PreEncodeSetup(pSrc, samples);
-	int framesEncoded = 0;
 	*bytesEncoded = 0;
-	residualsamples += samples;
-	framesEncoded = EncodeBlock(pDst, samples, bytesEncoded, 0);
-	residualsamples -= framesEncoded;
+	if (samples <= 0)
+		return 0;
 
-	for (int i = 0; i < GetChannels(); i++)
+	int framesEncoded = -1;
+	if (PreEncodeSetup(pSrc, samples))
+		framesEncoded = EncodeBlock(pDst, samples, bytesEncoded, 0);
+
+	if (sourcedata)
 	{
-		GetSystem()->Free(sourcedata[i]);
+		for (int i = 0; i < GetChannels(); i++)
+		{
+			if (sourcedata[i])
+				GetSystem()->Free(sourcedata[i]);
+		}
+		GetSystem()->Free(sourcedata);
+		sourcedata = 0;
 	}
 
-	GetSystem()->Free(sourcedata);
-	sourcedata = 0;
+	if (framesEncoded < 0)
+	{
+		ClearStream();
+		*bytesEncoded = 0;
+		return -1;
+	}
+	residualsamples += samples - framesEncoded;
 	return framesEncoded;
 }
 
-int	EaLayer3Enc::Flush(unsigned char *pDst, int *bytesEncoded)
+int EaLayer3Enc::Flush(unsigned char *pDst, int *bytesEncoded)
 {
-	int framesFlushed = 0;
 	*bytesEncoded = 0;
+	if (!isinitalized)
+		return 0;
 
-	if (isinitalized)
+	int framesFlushed = residualsamples;
+	if (EncodeBlock(pDst, 0, bytesEncoded, 1) < 0)
 	{
-		EncodeBlock(pDst, 0, bytesEncoded, 1);
-		framesFlushed = residualsamples;
-		residualsamples = 0;
-		granulesproduced = 0;
+		*bytesEncoded = 0;
+		framesFlushed = -1;
 	}
+	ClearStream();
+	return framesFlushed;
+}
 
-	int tmpChannels = GetChannels();
-	lame_global_flags *pgf;
-	GplLame::EALAYER3STRUCT *pLameStruct = lamestructarray;
-
+void EaLayer3Enc::ClearStream()
+{
 	for (int i = 0; i < numencoderinstances; i++)
 	{
-		if ((tmpChannels > 1) && (tmpChannels > 2))
-		{
-			pgf = InitLAYER3(pLameStruct, 2);
-		}
-		else
-		{
-			pgf = InitLAYER3(pLameStruct, tmpChannels);
-		}
-
-		pLameStruct->converter.reset();
-		pLameStruct->isreset = 1;
-		pLameStruct->isfirstencodeblock = 1;
-		pLameStruct->rawdataready = 0;
-		tmpChannels -= 2;
-		pLameStruct++;
+		GplLame::EALAYER3STRUCT *pLameStruct = &lamestructarray[i];
+		if (pLameStruct->state)
+			lame_close((lame_global_flags *)pLameStruct->state);
+		if (pLameStruct->decoder)
+			pLameStruct->decoder->Release();
+		if (pLameStruct->mp3buffer)
+			GetSystem()->Free(pLameStruct->mp3buffer);
+		if (pLameStruct->rawintdata)
+			GetSystem()->Free(pLameStruct->rawintdata);
+		if (pLameStruct->tempgranule)
+			GetSystem()->Free(pLameStruct->tempgranule);
+		memset(pLameStruct, 0, sizeof(*pLameStruct));
 	}
 
-	return framesFlushed;
+	if (bufferedencodeddatabytes)
+		GetSystem()->Free(bufferedencodeddata);
+	bufferedencodeddatabytes = 0;
+	residualsamples = 0;
+	granulesproduced = 0;
+	isinitalized = 0;
 }
 
 void EaLayer3Enc::Release()
 {
-	if (isinitalized)
-	{
-		GplLame::EALAYER3STRUCT *pLameStruct = lamestructarray;
-		for (int i = 0; i < numencoderinstances; i++)
-		{
-			lame_close((lame_global_flags *)pLameStruct->state);
-			GetSystem()->Free(pLameStruct->mp3buffer);
-			pLameStruct->mp3buffer = 0;
-			pLameStruct->decoder->Release();
-			pLameStruct++;
-		}
-	}
-
-	if (bufferedencodeddatabytes)
-	{
-		GetSystem()->Free(bufferedencodeddata);
-	}
-
+	ClearStream();
 	GetSystem()->Free(sourcedatapadding);
 	GetSystem()->Free(granule2tempstorage);
 	GetSystem()->Free(lamestructarray);

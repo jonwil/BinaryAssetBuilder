@@ -31,10 +31,13 @@ int FFT_InitComplex( void **fft, int order )
 	int nPoints = 1 << order;
 	int bits;
 	tableSize = nPoints / 2 + 1;
-	// SDK bug: A failed table allocation leaves the instance and earlier tables allocated.
 	pFFT->pCosTable = (float *)System::GetInstance()->Alloc( tableSize * sizeof( float ), "FFT pCosTable", 16 );
 	if ( !pFFT->pCosTable )
+	{
+		System::GetInstance()->Free( *fft );
+		*fft = NULL;
 		return -1;
+	}
 	for ( i = 0; i < tableSize; ++i )
 	{
 		float cosine = cos( i * 3.1415927f / nPoints );
@@ -43,7 +46,12 @@ int FFT_InitComplex( void **fft, int order )
 
 	pFFT->pSinTable = (float *)System::GetInstance()->Alloc( tableSize * sizeof( float ), "FFT pSinTable", 16 );
 	if ( !pFFT->pSinTable )
+	{
+		System::GetInstance()->Free( pFFT->pCosTable );
+		System::GetInstance()->Free( *fft );
+		*fft = NULL;
 		return -1;
+	}
 	for ( i = 0; i < tableSize; ++i )
 	{
 		float sine = sin( i * 3.1415927f / nPoints );
@@ -52,7 +60,13 @@ int FFT_InitComplex( void **fft, int order )
 
 	pFFT->pBitRevTable = (int *)System::GetInstance()->Alloc( ( nPoints + 2 ) * sizeof( int ), "FFT pBitRevTable", 16 );
 	if ( !pFFT->pBitRevTable )
+	{
+		System::GetInstance()->Free( pFFT->pCosTable );
+		System::GetInstance()->Free( pFFT->pSinTable );
+		System::GetInstance()->Free( *fft );
+		*fft = NULL;
 		return -1;
+	}
 	for ( i = 0; i < nPoints; ++i )
 	{
 		bits = i;

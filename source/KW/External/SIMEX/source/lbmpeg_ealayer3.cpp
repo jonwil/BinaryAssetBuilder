@@ -141,8 +141,8 @@ bool CEALayer3::GetSideInfo( unsigned int gr )
 				}
 				else if ( gi->blockType == 2 && !gi->mixedBlockFlag )
 				{
-					// SDK bug: the short block leaves region1Count unchanged.
 					gi->region0Count = 8;
+					gi->region1Count = 12;
 				}
 				else
 				{
@@ -286,7 +286,6 @@ void CEALayer3::GetScaleFactors( int ch, int gr )
 
 void CEALayer3::GetLsfScaleData( int ch, int gr, unsigned char scaleData[] )
 {
-	// SDK bug: An intensity of 255 leaves the lengths uninitialised.
 	unsigned int new_slen[4];
 	int mode_ext = mModeExt;
 	int blockNumber = 0;
@@ -368,7 +367,7 @@ void CEALayer3::GetLsfScaleData( int ch, int gr, unsigned char scaleData[] )
 			gi->preFlag = 0;
 			blockNumber = 4;
 		}
-		else if ( intensity < 255 )
+		else if ( intensity <= 255 )
 		{
 			new_slen[0] = ( intensity - 244 ) / 3;
 			new_slen[1] = ( intensity - 244 ) % 3;

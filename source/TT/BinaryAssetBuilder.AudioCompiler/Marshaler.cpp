@@ -66,9 +66,8 @@ void Marshal( const char *text, SageTime &object, Relo::Tracker &tracker, const 
 			break;
 		}
 	}
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	std::auto_ptr<char> buffer( new char[strlen( text ) + 1] );
-	char *number = buffer.get();
+	std::vector<char> buffer( strlen( text ) + 1 );
+	char *number = &buffer[0];
 	strcpy( number, text );
 	if ( suffix )
 		number[suffix - text] = 0;

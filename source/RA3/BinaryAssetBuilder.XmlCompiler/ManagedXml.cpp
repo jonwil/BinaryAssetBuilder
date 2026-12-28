@@ -71,8 +71,9 @@ Marshaler::IValue *Node::GetAttributeValue( const char *name, const char *defaul
 			const char *text = value->GetText();
 			if ( *text == '\\' )
 			{
-				// SDK bug: the value read first is never released.
-				value = new Value( gcnew String( text + 1 ) );
+				String ^unescaped = gcnew String( text + 1 );
+				value->Release();
+				value = new Value( unescaped );
 			}
 			m_Navigator->MoveToParent();
 		}

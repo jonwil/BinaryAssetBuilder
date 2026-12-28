@@ -308,6 +308,12 @@ public:
 		{
 			m_allocator = new CoreAllocatorWrapper();
 			m_sndSystem = rw::audio::core::System::CreateInstance( m_allocator, 131072 );
+			if ( !m_sndSystem )
+			{
+				delete m_allocator;
+				m_allocator = NULL;
+				throw gcnew System::OutOfMemoryException();
+			}
 			AudioPhysicalRendererInternal::SNDAutoLock lock( m_sndSystem );
 			rw::audio::core::EncoderRegistry *encoderRegistry = m_sndSystem->GetEncoderRegistry();
 			encoderRegistry->RegisterAllEncoders();
@@ -357,8 +363,7 @@ public:
 					compression = SIMEX_EALAYER3_INT;
 					break;
 				default:
-					// SDK bug: the setting's address is reported, not the setting.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad 360 audio compression type of {0}", (int)audioFile->m_XenonCompression );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad 360 audio compression type of {0}", (int)*audioFile->m_XenonCompression );
 				}
 			}
 			break;
@@ -391,8 +396,7 @@ public:
 					compression = SIMEX_EALAYER3_INT;
 					break;
 				default:
-					// SDK bug: the setting's address is reported, not the setting.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PC audio compression type of {0}", (int)audioFile->m_PCCompression );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PC audio compression type of {0}", (int)*audioFile->m_PCCompression );
 				}
 			}
 			break;
@@ -488,8 +492,7 @@ public:
 		SINSTANCE *output = NULL;
 		if ( !SIMEX_create( NULL, &output, SIMEX_SNDPLAYER ) )
 		{
-			// SDK bug: the freed pointer to the file name is reported, not the name.
-			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error preparing audio output file \"{0}\" (SIMEX_create(): {1}).", tempFilePointer, GetLastSIMEXError() );
+			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error preparing audio output file \"{0}\" (SIMEX_create(): {1}).", tempFile, GetLastSIMEXError() );
 		}
 		AutoSINSTANCEWCloser outputCloser( output );
 
@@ -559,12 +562,12 @@ public:
 						}
 						params[j].data = NULL;
 					}
-					if ( SIMEX_filterssound( info->sound[0], SIMEX_FILTER_RESAMPLE, params ) <= 0 )
+					int result = SIMEX_filterssound( info->sound[0], SIMEX_FILTER_RESAMPLE, params );
+					delete[] params;
+					if ( result <= 0 )
 					{
 						throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error resampling sound {0} to {1} Hz. (SIMEX_filterssound(): {2}).", declaration, sampleRate, GetLastSIMEXError() );
 					}
-					// SDK bug: the array is freed with delete, not delete[].
-					delete params;
 
 					if ( sampleRate != info->sound[0]->samplerate )
 					{
@@ -585,8 +588,7 @@ public:
 
 				if ( !SIMEX_write( output, info, i ) )
 				{
-					// SDK bug: the freed pointer to the file name is reported, not the name.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error writing element {0} of \"{1}\" (SIMEX_write(): {2}).", i, tempFilePointer, GetLastSIMEXError() );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error writing element {0} of \"{1}\" (SIMEX_write(): {2}).", i, tempFile, GetLastSIMEXError() );
 				}
 			}
 		}

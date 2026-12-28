@@ -18,16 +18,25 @@ public:
 	StructWrapper()
 		: m_Data( new T() )
 	{
+		// VC8 leaves fields of records containing AssetId uninitialized.
+		memset( m_Data, 0, sizeof( T ) );
 	}
 
 	~StructWrapper()
 	{
-		if ( m_Data != NULL )
-			delete m_Data;
+		this->!StructWrapper();
+	}
+
+	!StructWrapper()
+	{
+		delete m_Data;
+		m_Data = NULL;
 	}
 
 	virtual void LoadFromBuffer( array<unsigned char> ^buffer, bool isBigEndian )
 	{
+		if ( buffer->Length < (int)sizeof( T ) )
+			throw gcnew System::ArgumentException( "Incomplete asset header." );
 		pin_ptr<unsigned char> data = &buffer[0];
 		memcpy( m_Data, data, sizeof( T ) );
 		if ( isBigEndian )
@@ -37,20 +46,27 @@ public:
 	virtual void LoadFromStream( System::IO::Stream ^input, bool isBigEndian )
 	{
 		array<unsigned char> ^buffer = gcnew array<unsigned char>( sizeof( T ) );
-		input->Read( buffer, 0, sizeof( T ) );
+		int offset = 0;
+		while ( offset < buffer->Length )
+		{
+			int count = input->Read( buffer, offset, buffer->Length - offset );
+			if ( count == 0 )
+				throw gcnew System::IO::EndOfStreamException();
+			offset += count;
+		}
 		LoadFromBuffer( buffer, isBigEndian );
 	}
 
 	virtual void SaveToStream( System::IO::Stream ^output, bool isBigEndian )
 	{
-		if ( isBigEndian )
-			Swap();
 		array<unsigned char> ^buffer = gcnew array<unsigned char>( sizeof( T ) );
-		System::IO::UnmanagedMemoryStream ^stream = gcnew System::IO::UnmanagedMemoryStream( (unsigned char *)m_Data, sizeof( T ) );
-		stream->Read( buffer, 0, sizeof( T ) );
-		output->Write( buffer, 0, sizeof( T ) );
+		pin_ptr<unsigned char> data = &buffer[0];
 		if ( isBigEndian )
 			Swap();
+		memcpy( data, m_Data, sizeof( T ) );
+		if ( isBigEndian )
+			Swap();
+		output->Write( buffer, 0, buffer->Length );
 	}
 };
 

@@ -78,11 +78,16 @@ int isaiff( GSTREAM *g )
 			do
 			{
 				datalen = readchunktype( g, chunk );
+				if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+					break;
 				switch ( ggetm( chunk, 4 ) )
 				{
 					case 'COMM':
-						// SDK bug: the chunk size is used without checking it against the buffer.
-						gread( g, comm, datalen );
+						if ( datalen < 22 || datalen > (int)sizeof( comm ) || gread( g, comm, datalen ) != datalen )
+						{
+							gseek( g, originalpos );
+							return 0;
+						}
 						if ( ggetm( &comm[18], 4 ) == 'ADP4' )
 						{
 							gseek( g, originalpos );
@@ -114,9 +119,11 @@ int isaiff( GSTREAM *g )
 static int readchunktype( GSTREAM *g, unsigned char *chunk )
 {
 	int size;
-	if ( gread( g, chunk, 8 ) <= 0 )
-		return 0;
+	if ( gread( g, chunk, 8 ) != 8 )
+		return -1;
 	size = ggetm( &chunk[4], 4 );
+	if ( size < 0 || size == 0x7fffffff )
+		return -1;
 	if ( size & 1 )
 		++size;
 	return size;
@@ -134,7 +141,9 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	int j;
 	__int64 startpos;
 	SMARKERLIST *markerlist;
-	unsigned char *markerblocks[SIMEX_MAXMARKERLISTS];
+	unsigned char *markerblocks[SIMEX_MAXMARKERLISTS] = { 0 };
+	int markerSizes[SIMEX_MAXMARKERLISTS];
+	bool haveCommon = false;
 	unsigned char aiffid[4];
 	int datalen;
 	SIMEXFILTERPARAM applparam;
@@ -148,10 +157,8 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	int bytesread = 0;
 	int fileformat = 0;
 	int startmark = -1;
-	unsigned char instchunk[20];
+	unsigned char instchunk[20] = { 0 };
 	int lastmark = -1;
-	int numloopids = 0;
-	int badcount = 0;
 
 	*info = NULL;
 	if ( element )
@@ -159,13 +166,12 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		SIMEXI_setlasterr( "An attempt to get info from a patch element other than 0 was made." );
 		return 0;
 	}
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	if ( !*info )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( *info );
 	soundout = ( *info )->sound[0];
 	if ( seekstart )
 		gseek( instance->g, 0 );
@@ -175,6 +181,8 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	gseek( instance->g, startpos );
 
 	datalen = readchunktype( instance->g, chunk );
+	if ( datalen < 4 )
+		goto fail;
 	formsize = datalen;
 	bytesread += 4;
 	gread( instance->g, aiffid, 4 );
@@ -186,11 +194,15 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
+		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+			goto fail;
 		switch ( ggetm( chunk, 4 ) )
 		{
 			case 'COMM':
-				// SDK bug: the common and instrument chunks are read without checking their lengths.
-				gread( instance->g, comm, datalen );
+				if ( datalen < ( fileformat == 'AIFC' ? 22 : 18 ) || datalen > (int)sizeof( comm ) ||
+					 gread( instance->g, comm, datalen ) != datalen )
+					goto fail;
+				haveCommon = true;
 				soundout->samplerate = extendedtoint( &comm[8] );
 				soundout->channels = ggetm( comm, 2 );
 				soundout->numsamples = ggetm( &comm[2], 4 );
@@ -203,13 +215,14 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				else
 				{
 					SIMEXI_setlasterr( "Unsupported bits per sample in AIFF importer." );
-					return 0;
+					goto fail;
 				}
 				if ( fileformat == 'AIFC' && ggetm( &comm[18], 4 ) == 'ADP4' )
 					soundout->samplerep = SIMEX_DVI_INT;
 				break;
 			case 'INST':
-				gread( instance->g, instchunk, datalen );
+				if ( datalen != sizeof( instchunk ) || gread( instance->g, instchunk, datalen ) != datalen )
+					goto fail;
 				startmark = ggetm( &instchunk[10], 2 );
 				lastmark = ggetm( &instchunk[12], 2 );
 				soundout->sustainloopmode = ggetm( &instchunk[8], 2 );
@@ -217,26 +230,30 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				soundout->sustainloopendid = lastmark;
 				break;
 			case 'MARK':
+				if ( datalen < 2 || soundout->nummarkerlists >= SIMEX_MAXMARKERLISTS )
+					goto fail;
+				markerSizes[soundout->nummarkerlists] = datalen;
 				markptr = (unsigned char *)galloc( datalen );
 				if ( !markptr )
 				{
-					gfree( *info );
 					SIMEXI_setlasterr( "Couldn't allocate memory for a marker chunk." );
-					return 0;
+					goto fail;
 				}
-				gread( instance->g, markptr, datalen );
-				// SDK bug: there is no limit check on the number of marker chunks.
 				markerblocks[soundout->nummarkerlists++] = markptr;
+				if ( gread( instance->g, markptr, datalen ) != datalen )
+					goto fail;
 				break;
 			case 'APPL':
+				if ( datalen < 4 )
+					goto fail;
 				appldata = (unsigned char *)galloc( datalen );
 				if ( !appldata )
 				{
-					gfree( *info );
 					SIMEXI_setlasterr( "Couldn't allocate memory for an application (user) chunk." );
-					return 0;
+					goto fail;
 				}
-				gread( instance->g, appldata, datalen );
+				if ( gread( instance->g, appldata, datalen ) != datalen )
+					goto fail;
 				if ( ggetm( appldata, 4 ) == 'User' )
 				{
 					applparam.datasize = ggetm( &chunk[4], 4 ) - 4;
@@ -253,75 +270,86 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		bytesread += datalen + 8;
 	}
 	while ( bytesread < formsize );
+	if ( !haveCommon || !soundout->samplerate || soundout->channels <= 0 || soundout->channels > SIMEX_MAXCHANNELS )
+		goto fail;
 	for ( i = 0; i < soundout->nummarkerlists; ++i )
 	{
-		numloopids = 0;
-		badcount = 0;
 		markptr = markerblocks[i];
 		soundout->markerlist[i] = (SMARKERLIST *)galloc( sizeof( SMARKERLIST ) );
 		if ( !soundout->markerlist[i] )
 		{
 			SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-			return 0;
+			goto fail;
 		}
 		memset( soundout->markerlist[i], 0, sizeof( SMARKERLIST ) );
 		markerlist = soundout->markerlist[i];
 		if ( markptr )
 		{
-			markerlist->nummarkers = ggetm( markptr, 2 );
+			int count = ggetm( markptr, 2 );
+			if ( count > SIMEX_MAXMARKERS )
+				goto fail;
 			pmarker = markptr + 2;
-			for ( j = 0; j < markerlist->nummarkers; ++j )
+			for ( j = 0; j < count; ++j )
 			{
-				if ( (int)ggetm( &pmarker[2], 4 ) > soundout->numsamples || (int)ggetm( &pmarker[2], 4 ) < 0 )
-					++badcount;
-				else
+				int remaining = markerSizes[i] - ( pmarker - markptr );
+				if ( remaining < 7 || 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 ) > remaining )
+					goto fail;
+				if ( (int)ggetm( &pmarker[2], 4 ) <= soundout->numsamples && (int)ggetm( &pmarker[2], 4 ) >= 0 )
 				{
-					// SDK bug: the instrument chunk may not have been read.
 					if ( ggetm( &instchunk[8], 2 ) == 1 )
 					{
 						if ( ggetm( pmarker, 2 ) == startmark )
 						{
 							soundout->loopstart = ggetm( &pmarker[2], 4 );
-							++numloopids;
 						}
 						if ( ggetm( pmarker, 2 ) == lastmark )
 						{
 							soundout->loopend = ggetm( &pmarker[2], 4 ) - 1;
-							++numloopids;
 						}
 					}
-					if ( ggetm( pmarker, 2 ) != startmark && ggetm( pmarker, 2 ) != lastmark )
+					if ( soundout->sustainloopmode != 1 || ( ggetm( pmarker, 2 ) != startmark && ggetm( pmarker, 2 ) != lastmark ) )
 					{
-						markerlist->marker[j] = (SMARKER *)galloc( sizeof( SMARKER ) );
-						if ( !markerlist->marker[j] )
+						int index = markerlist->nummarkers++;
+						markerlist->marker[index] = (SMARKER *)galloc( sizeof( SMARKER ) );
+						if ( !markerlist->marker[index] )
 						{
 							SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-							return 0;
+							goto fail;
 						}
-						markerlist->marker[j]->id = ggetm( pmarker, 2 );
-						markerlist->marker[j]->position = ggetm( &pmarker[2], 4 );
-						markerlist->marker[j]->datasize = ggetm( &pmarker[6], 1 );
-						if ( markerlist->marker[j]->datasize > 0 )
+						markerlist->marker[index]->data = NULL;
+						markerlist->marker[index]->id = ggetm( pmarker, 2 );
+						markerlist->marker[index]->position = ggetm( &pmarker[2], 4 );
+						markerlist->marker[index]->datasize = ggetm( &pmarker[6], 1 );
+						if ( markerlist->marker[index]->datasize > 0 )
 						{
-							markerlist->marker[j]->data = galloc( pmarker[6] + 1 );
-							if ( !markerlist->marker[j]->data )
+							markerlist->marker[index]->data = galloc( pmarker[6] + 1 );
+							if ( !markerlist->marker[index]->data )
 							{
 								SIMEXI_setlasterr( "Couldn't allocate memory for siinfoaiff.\n" );
-								return 0;
+								goto fail;
 							}
-							memset( markerlist->marker[j]->data, 0, pmarker[6] + 1 );
-							memcpy( markerlist->marker[j]->data, &pmarker[7], pmarker[6] );
+							memset( markerlist->marker[index]->data, 0, pmarker[6] + 1 );
+							memcpy( markerlist->marker[index]->data, &pmarker[7], pmarker[6] );
 						}
 					}
 				}
 				pmarker = pmarker + 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 );
 			}
-			// SDK bug: skipped markers leave holes in the list.
-			markerlist->nummarkers -= numloopids + badcount;
 			gfree( markptr );
+			markerblocks[i] = NULL;
 		}
 	}
 	return 1;
+
+fail:
+	if ( appldata )
+		gfree( appldata );
+	for ( i = 0; i < SIMEX_MAXMARKERLISTS; ++i )
+		if ( markerblocks[i] )
+			gfree( markerblocks[i] );
+	SIMEX_freesinfo( *info );
+	*info = NULL;
+	return 0;
 }
 
 static unsigned int extendedtoint( unsigned char *p )
@@ -333,6 +361,8 @@ static unsigned int extendedtoint( unsigned char *p )
 	mantissa = ( p[2] << 24 ) + ( p[3] << 16 ) + ( p[4] << 8 ) + p[5];
 	exponent = ( p[0] << 8 ) + p[1];
 	exponent -= 16382;
+	if ( exponent <= 0 || exponent > 32 )
+		return 0;
 	magnitude = mantissa >> ( 32 - exponent );
 	return magnitude;
 }
@@ -345,7 +375,7 @@ static char findchunk( GSTREAM *g, unsigned int id )
 	bool looking = true;
 	while ( looking )
 	{
-		if ( !gread( g, chunk, 8 ) )
+		if ( gread( g, chunk, 8 ) != 8 )
 			return 0;
 		if ( ggetm( chunk, 4 ) == id )
 			break;
@@ -372,7 +402,6 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 	int bytesread = 0;
 	int datalen;
 	int success = 0;
-	int dataoffset;
 	int formsize;
 	unsigned char chunk[8];
 	SSOUND *sound;
@@ -390,20 +419,31 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 	if ( seekstart )
 		gseek( instance->g, 0 );
 	datalen = readchunktype( instance->g, chunk );
+	if ( datalen < 4 )
+		goto exit;
 	formsize = ggetm( &chunk[4], 4 );
 	gseek( instance->g, gtell( instance->g ) + 4 );
 	bytesread += 4;
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
+		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+			goto exit;
 		switch ( ggetm( chunk, 4 ) )
 		{
 			case 'SSND':
-				dataoffset = (int)gtell( instance->g ) + 8;
-				offsets[0] = dataoffset;
+			{
+				unsigned char header[8];
+				if ( datalen < 8 || gread( instance->g, header, 8 ) != 8 )
+					goto exit;
+				unsigned int offset = ggetm( header, 4 );
+				if ( offset > (unsigned int)( datalen - 8 ) )
+					goto exit;
+				offsets[0] = gtell( instance->g ) + offset;
 				success = SIMEXI_importsamples( instance->g, offsets, 0, 0, sound->numsamples, sound->channels, sound->samplerep, 0, compstate,
 					sound->sample, sound );
 				goto exit;
+			}
 			default:
 				gseek( instance->g, gtell( instance->g ) + datalen );
 				break;
@@ -582,7 +622,7 @@ int writeaiff( SINSTANCE *instance, SINFO *info, int element )
 			if ( plist->marker[j] )
 			{
 				++markercount;
-				markersize += plist->marker[j]->datasize + 8;
+				markersize += 8 + ( plist->marker[j]->datasize & ~1 );
 			}
 		}
 		gputm( markinfo, markercount, 2 );
@@ -599,8 +639,8 @@ int writeaiff( SINSTANCE *instance, SINFO *info, int element )
 				gwrite( instance->g, markerrec, 6 );
 				gwrite( instance->g, &plist->marker[j]->datasize, 1 );
 				gwrite( instance->g, plist->marker[j]->data, plist->marker[j]->datasize );
-				// SDK bug: even a marker whose name needs no padding gets a pad byte.
-				gwrite( instance->g, &padbyte, 1 );
+				if ( !( plist->marker[j]->datasize & 1 ) )
+					gwrite( instance->g, &padbyte, 1 );
 			}
 		}
 	}

@@ -32,8 +32,7 @@ void GetFullPath( const char *filename, wchar_t *path, int size )
 
 	wcscpy( path, L"\\\\?\\" );
 	mbstowcs( name, filename, FILE_NAME_SIZE );
-	// SDK bug: The four-character prefix reduces the path limit by eight.
-	GetFullPathNameW( name, size - 8, path + 4, NULL );
+	GetFullPathNameW( name, size - 4, path + 4, NULL );
 }
 
 __int64 WriteFlush( FileHandle *h )
@@ -262,13 +261,15 @@ FileHandle *FileHandle::Open( const char *filename )
 			}
 			else
 			{
-				// SDK bug: the file is left open.
+				if ( fp != stdin && fp != stdout )
+					fclose( fp );
 				gprintf( "gopen - UNABLE TO ALLOCATE MEMORY FOR FILE HANDLE (%s)\n", filename );
 			}
 		}
 		else
 		{
-			// SDK bug: the file is left open.
+			if ( fp != stdin && fp != stdout )
+				fclose( fp );
 			gprintf( "gopen - SEEK ON OPEN FAILED (%s)\n", filename );
 		}
 	}
@@ -315,9 +316,9 @@ FileHandle *FileHandle::WOpen( const char *filename )
 		fp = _wfopen( path, L"w+b" );
 		if ( !fp )
 		{
-			// SDK bug: The error is reported even when the second open succeeds.
 			fp = _wfopen( path, L"wb" );
-			gprintf( "gwopen - UNABLE TO OPEN FILE FOR WRITE (%s)\n", tempname );
+			if ( !fp )
+				gprintf( "gwopen - UNABLE TO OPEN FILE FOR WRITE (%s)\n", tempname );
 		}
 	}
 	length = 0;
@@ -340,7 +341,8 @@ FileHandle *FileHandle::WOpen( const char *filename )
 		}
 		else
 		{
-			// SDK bug: The file is left open.
+			if ( fp != stdin && fp != stdout )
+				fclose( fp );
 			gprintf( "gwopen - UNABLE TO ALLOCATE MEMORY FOR FILE HANDLE (%s)\n", filename );
 		}
 	}

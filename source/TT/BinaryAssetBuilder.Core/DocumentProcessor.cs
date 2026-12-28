@@ -189,8 +189,7 @@ namespace BinaryAssetBuilder.Core
 				_Tracer.TraceInfo("Single file mode enabled.");
 				Settings.Current.BuildCache = false;
 			}
-			// SDK bug: the two states are named the wrong way round.
-			_Tracer.TraceData("Build Cache Status: {0}", Settings.Current.BuildCache ? "Disabled" : "Active");
+			_Tracer.TraceData("Build Cache Status: {0}", Settings.Current.BuildCache ? "Active" : "Disabled");
 			MetricManager.Submit("BAB.NetworkCacheEnabled", Settings.Current.BuildCache);
 			if (Settings.Current.BuildCache)
 			{
@@ -281,7 +280,6 @@ namespace BinaryAssetBuilder.Core
 			projectReader.Close();
 			if (project != null)
 			{
-				// SDK bug: nothing is ever added to the set, so a stream listed twice is built twice.
 				IDictionary<string, bool> processedStreams = new SortedDictionary<string, bool>();
 				foreach (BinaryStream stream in project.Stream)
 				{
@@ -299,8 +297,10 @@ namespace BinaryAssetBuilder.Core
 					if (processedStreams.TryGetValue(path, out processed) && processed)
 					{
 						_Tracer.TraceError("{0} was specified twice in {1}, skipping duplicates", path, projectPath);
+						continue;
 					}
-					else if (stream.Configuration != null && stream.Configuration.Length > 0)
+					processedStreams.Add(path, true);
+					if (stream.Configuration != null && stream.Configuration.Length > 0)
 					{
 						StreamConfiguration defaultConfiguration = null;
 						foreach (StreamConfiguration candidate in stream.Configuration)
@@ -625,8 +625,7 @@ namespace BinaryAssetBuilder.Core
 								string manifestPath = null;
 								if (string.IsNullOrEmpty(matchingReference.ReferenceManifest))
 								{
-									// SDK bug: the expected manifest is thrown away, so the name is made from null.
-									GetExpectedOutputManifest(inclusion.PhysicalPath);
+									manifestPath = GetExpectedOutputManifest(inclusion.PhysicalPath);
 									manifestPath = Path.GetFileNameWithoutExtension(manifestPath) + config.StreamPostfix + ".manifest";
 								}
 								else

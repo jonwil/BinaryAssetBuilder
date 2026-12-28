@@ -22,9 +22,13 @@ private:
 	array<ReferencedManifest ^> ^m_ReferencedManifests;
 	Manifest ^m_PatchManifest;
 
-	// SDK bug: the header is left pointing into the freed buffer, and after a load that fails the properties read it.
+	bool ReadManifest( System::String ^fileName, array<System::String ^> ^patchSearchPaths, bool validateAssets, System::Collections::Generic::List<System::String ^> ^ancestors );
+
 	void Free()
 	{
+		m_pHeader = NULL;
+		m_ReferencedManifests = nullptr;
+		m_PatchManifest = nullptr;
 		m_Assets = nullptr;
 		m_FileName = nullptr;
 		if ( m_pBuffer != NULL )
@@ -159,6 +163,12 @@ public:
 	}
 
 	System::String ^StringFromHash( unsigned int hash );
+
+	!Manifest()
+	{
+		delete[] m_pBuffer;
+		m_pBuffer = NULL;
+	}
 
 	~Manifest()
 	{

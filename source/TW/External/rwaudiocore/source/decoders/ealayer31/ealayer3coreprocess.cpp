@@ -131,8 +131,8 @@ bool EALayer3Core::GetSideInfo( unsigned int gr )
 				}
 				else if ( gi->blockType == 2 && !gi->mixedBlockFlag )
 				{
-					// SDK bug: the short block leaves region1Count unchanged.
 					gi->region0Count = 8;
+					gi->region1Count = 12;
 				}
 				else
 				{
@@ -777,8 +777,8 @@ int EALayer3Core::Decode( float **ppSamples )
 
 	int sampleOffset = 0;
 	unsigned int gr = GetBits( 1 );
-	// SDK bug: decoding continues even if the side information is invalid.
-	GetSideInfo( gr );
+	if ( !GetSideInfo( gr ) )
+		return -1;
 	mpLoadedTwoToNegativeQuarterPower = mpTwoToNegativeQuarterPower;
 	unsigned int ch;
 	for ( ch = 0; ch < mChannels; ++ch )

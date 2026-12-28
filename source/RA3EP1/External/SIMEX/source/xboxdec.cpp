@@ -90,7 +90,7 @@ unsigned char *CXboxADPCMDecS16::GetEncodedBlock()
 		{
 			if ( mEncodedBytes )
 			{
-				// SDK bug: The partial block is copied without setting mEncodedBlockBytes.
+				mEncodedBlockBytes = mEncodedBytes;
 				Coda::gpMemCpy( mEncodedBlock, mpEncodedSamples, mEncodedBytes );
 				mEncodedBytes = 0;
 			}
@@ -104,11 +104,11 @@ unsigned char *CXboxADPCMDecS16::GetEncodedBlock()
 		mEncodedBlockBytes += bytes;
 		mpEncodedSamples += bytes;
 		mEncodedBytes -= bytes;
-		if ( mEncodedBlockBytes == 36 )
-		{
-			mEncodedBlockBytes = 0;
-			return mEncodedBlock;
-		}
+	}
+	if ( mEncodedBlockBytes == 36 )
+	{
+		mEncodedBlockBytes = 0;
+		return mEncodedBlock;
 	}
 	return NULL;
 }
@@ -117,7 +117,7 @@ void CXboxADPCMDecS16::DecodeBlock( unsigned char *data, short *dest )
 {
 	int i, code;
 	mPredSample = *(short *)data;
-	mStepIndex = *( (short *)data + 1 );
+	mStepIndex = data[2] > 88 ? 88 : data[2];
 	dest[0] = (short)mPredSample;
 	data += 4;
 	for ( i = 1; i < 64; ++i )

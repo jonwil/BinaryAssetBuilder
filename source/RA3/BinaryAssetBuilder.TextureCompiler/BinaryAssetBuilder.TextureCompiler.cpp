@@ -1,4 +1,5 @@
 #include "Stdafx.h"
+#include "../../AnsiString.h"
 #include "XmlNode.h"
 #include <EASTL/vector.h>
 #include <dxtlib/dxtlib.h>
@@ -308,8 +309,8 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 	if ( _Platform == TargetPlatform::PlayStation3 && format != "D3DFMT_DXT1" && format != "D3DFMT_DXT1A" && format != "D3DFMT_DXT5" && format != "D3DFMT_DXT3" )
 		Console::WriteLine( "ProcessTexture PS3 Texture {0} forceformat {1}.", (InstanceDeclaration ^)declaration, format );
 
-	// SDK bug: the copy of the path is never freed.
-	const char *path = (const char *)Marshal::StringToHGlobalAnsi( fileName ).ToPointer();
+	AnsiString pathText( fileName );
+	const char *path = pathText.Get();
 	bool generateMipMaps = Boolean::Parse( declaration->Node->Attributes["GenerateMipMaps"]->Value );
 	String ^type = declaration->Node->Attributes["Type"]->Value;
 	bool allowAutomaticResize = Boolean::Parse( declaration->Node->Attributes["AllowAutomaticResize"]->Value );
@@ -331,8 +332,8 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 			if ( IsValidTexture( declaration, image ) )
 			{
 				format = GuessProperFormat( declaration, hasAlpha, image, format );
-				// SDK bug: the copy of the format's name is never freed.
-				const char *xenonFormat = (const char *)Marshal::StringToHGlobalAnsi( format ).ToPointer();
+				AnsiString xenonFormatText( format );
+				const char *xenonFormat = xenonFormatText.Get();
 				if ( type == "VolumeTexture" )
 				{
 					g_Bundler->Process3DTexture( image, xenonFormat, levels );
@@ -602,7 +603,8 @@ unsigned int Plugin::GetVersionNumber()
 		version = TexturePluginVersion_Xenon;
 	else if ( _Platform == TargetPlatform::Win32 )
 		version = TexturePluginVersion_PC;
-	// SDK bug: the PlayStation 3 gets 0, not TexturePluginVersion_PS3.
+	else if ( _Platform == TargetPlatform::PlayStation3 )
+		version = TexturePluginVersion_PS3;
 	return version;
 }
 

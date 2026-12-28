@@ -91,14 +91,13 @@ private:
 		unsigned int m_Offset;
 		T m_Target;
 
-		// SDK bug: orders by the block and the target, not the offset in the block.
 		bool operator<( const GenericBookmark &right ) const
 		{
 			if ( m_Block < right.m_Block )
 				return true;
 			if ( m_Block > right.m_Block )
 				return false;
-			return m_Target < right.m_Target;
+			return m_Offset < right.m_Offset;
 		}
 	};
 

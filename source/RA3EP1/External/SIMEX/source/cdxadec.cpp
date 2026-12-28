@@ -5,8 +5,9 @@ int sdecodecdxa( int *history2, int *history1, unsigned char *data, short *outpu
 {
 	int sample, coeff1, coeff2, shift;
 	short *limit;
-	// SDK bug: The predictor index is not checked against the four filter pairs.
 	shift = *data >> 4;
+	if ( shift >= 4 )
+		shift = 0;
 	coeff1 = fixedfilter1[shift];
 	coeff2 = fixedfilter2[shift];
 	shift = ( *data & 15 ) + 8;

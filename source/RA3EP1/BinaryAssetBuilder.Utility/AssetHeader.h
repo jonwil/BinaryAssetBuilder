@@ -24,9 +24,15 @@ protected:
 	}
 
 public:
+	AssetHeader()
+	{
+		m_Data->Unknown1C = 0;
+	}
+
 	bool IsValidFileLength( System::Int64 fileLength )
 	{
-		return InstanceDataSize + sizeof( AssetStream::AssetHeader ) + RelocationDataSize + ImportsDataSize == fileLength;
+		return (System::Int64)m_Data->InstanceDataSize + sizeof( AssetStream::AssetHeader ) +
+			m_Data->RelocationDataSize + m_Data->ImportsDataSize == fileLength;
 	}
 
 	property unsigned int TypeId

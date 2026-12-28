@@ -215,7 +215,8 @@ int EaXmaEnc::EncodeStreams( unsigned char *pDst )
 {
 	unsigned int size = mNumStreams * sizeof( XMAENCODERSTREAM );
 	XMAENCODERSTREAM *pStreams = ( XMAENCODERSTREAM * )GetSystem()->Alloc( size, 0, 16 );
-	// SDK bug: a failed stream allocation is written through.
+	if ( !pStreams )
+		return 0;
 	memset( pStreams, 0, size );
 	int channelsLeft = GetChannels();
 	for ( unsigned int i = 0; i < mNumStreams; ++i )
@@ -251,15 +252,22 @@ int EaXmaEnc::EncodeStreams( unsigned char *pDst )
 		mBlockSize = mNumStreams * PACKET_SIZE;
 	}
 
-	void *pEncodedBuffer;
-	DWORD encodedSize;
+	void *pEncodedBuffer = 0;
+	DWORD encodedSize = 0;
 	XMA2WAVEFORMAT *pEncodedFormat = 0;
 	DWORD formatSize = 0;
 	DWORD *pSeekTable = 0;
 	DWORD seekTableSize = 0;
-	// SDK bug: encoding continues even if the encoder failed.
-	XMA2InMemoryEncoder( mNumStreams, pStreams, quality, XMAENCODER_NOFILTER, mBlockSize / 1024,
+	HRESULT result = XMA2InMemoryEncoder( mNumStreams, pStreams, quality, XMAENCODER_NOFILTER, mBlockSize / 1024,
 		&pEncodedBuffer, &encodedSize, &pEncodedFormat, &formatSize, &pSeekTable, &seekTableSize );
+	if ( FAILED( result ) || !pEncodedBuffer || !encodedSize )
+	{
+		free( pEncodedBuffer );
+		free( pEncodedFormat );
+		free( pSeekTable );
+		GetSystem()->Free( pStreams );
+		return 0;
+	}
 
 	int bytes = 0;
 	unsigned int blockSize = encodedSize;
@@ -458,9 +466,15 @@ int EaXmaEnc::Flush( unsigned char *pDst, int *pNumBytes, void *pSeekData, int *
 		int seekSize;
 	};
 
-	*pNumBytes = EncodeStreams( pDst );
 	while ( true )
 	{
+		*pNumBytes = EncodeStreams( pDst );
+		if ( !*pNumBytes )
+		{
+			if ( pNumSeekBytes )
+				*pNumSeekBytes = 0;
+			return 0;
+		}
 		if ( pSeekData && pNumSeekBytes )
 		{
 			unsigned char *pBlock = pDst;
@@ -511,9 +525,13 @@ int EaXmaEnc::Flush( unsigned char *pDst, int *pNumBytes, void *pSeekData, int *
 			{
 				break;
 			}
-			// SDK bug: a frame count mismatch retries without a limit.
+			if ( mVbrQuality <= 0.01f )
+			{
+				*pNumBytes = 0;
+				*pNumSeekBytes = 0;
+				return 0;
+			}
 			mVbrQuality -= 0.01f;
-			*pNumBytes = EncodeStreams( pDst );
 		}
 		else
 		{

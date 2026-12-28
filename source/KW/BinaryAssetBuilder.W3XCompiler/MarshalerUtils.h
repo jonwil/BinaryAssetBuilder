@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include <algorithm>
 #include <memory>
 #include <string>
@@ -73,11 +75,10 @@ struct NullState
 namespace Utils
 {
 
-inline unsigned int Tokenize( std::auto_ptr<char> &buffer, const char *text )
+inline unsigned int Tokenize( std::vector<char> &buffer, const char *text )
 {
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	buffer.reset( new char[strlen( text ) + 1] );
-	char *dest = buffer.get();
+	buffer.resize( strlen( text ) + 1 );
+	char *dest = &buffer[0];
 	unsigned int count = 0;
 	while ( *text )
 	{

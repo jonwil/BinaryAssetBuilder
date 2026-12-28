@@ -14,10 +14,9 @@ int SIMEXI_readgccodebook( GSTREAM *g, SSOUND *sound, int bigendian, int channel
 		SIMEXI_setlasterr( "Couldn't allocate memory for code book data." );
 		return -1;
 	}
-	gread( g, coefs, 33 );
-	// SDK bug: the pointer is tested again instead of what gread returned, so a short read goes unnoticed.
-	if ( !coefs )
+	if ( gread( g, coefs, 33 ) != 33 )
 	{
+		gfree( coefs );
 		SIMEXI_setlasterr( "Couldn't read code book data." );
 		return -1;
 	}
@@ -43,10 +42,9 @@ int SIMEXI_readTsSidebandData( GSTREAM *g, SSOUND *sound, int channel, int size 
 		SIMEXI_setlasterr( "Couldn't allocate memory for ts sideband data." );
 		return -1;
 	}
-	gread( g, data, size );
-	// SDK bug: the pointer is tested again instead of what gread returned, so a short read goes unnoticed.
-	if ( !data )
+	if ( gread( g, data, size ) != size )
 	{
+		gfree( data );
 		SIMEXI_setlasterr( "Couldn't read ts sideband data." );
 		return -1;
 	}
@@ -476,14 +474,13 @@ int iinfopatch( SINSTANCE *instance, SINFO **info, int platform, int bigendian, 
 	}
 	if ( !resettimbre( timbre, platform ) )
 		goto error;
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	newsinfo = *info;
 	if ( !newsinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for SINFO structure." );
 		goto error;
 	}
-	SIMEX_defaultsinfo( newsinfo );
 	cursound = newsinfo->sound[newsinfo->numsounds - 1];
 	if ( !gread( instance->g, &tag, 1 ) )
 	{
@@ -539,10 +536,9 @@ int iinfopatch( SINSTANCE *instance, SINFO **info, int platform, int bigendian, 
 				SIMEXI_setlasterr( "Couldn't allocate memory for user data." );
 				return 0;
 			}
-			gread( instance->g, userdatabuf, tagsize );
-			// SDK bug: the pointer is tested again instead of what gread returned, so a short read goes unnoticed.
-			if ( !userdatabuf )
+			if ( gread( instance->g, userdatabuf, tagsize ) != tagsize )
 			{
+				gfree( userdatabuf );
 				SIMEXI_setlasterr( "Couldn't read user data." );
 				return 0;
 			}
@@ -781,8 +777,7 @@ int isbank( GSTREAM *g, int bigendian, int platform )
 	if ( !gseek( g, savepos + 20 ) )
 		return 0;
 	numpatches = bigendian ? ggetm( &bankheader.numpatches, 2 ) : ggeti( &bankheader.numpatches, 2 );
-	// SDK bug: i is never incremented, so a bank whose offsets are all zero is read past its table.
-	while ( i < numpatches )
+	for ( ; i < numpatches; ++i )
 	{
 		if ( !gread( g, rawoffset, 4 ) )
 			return 0;
@@ -1188,9 +1183,8 @@ int WOpenBankCmn( SINSTANCE **instance, GSTREAM *g )
 		env = envinit();
 		if ( !env )
 		{
-			// SDK bug: *instance is left pointing at the freed structure.
 			gfree( newinstance );
-			newinstance = NULL;
+			*instance = NULL;
 			SIMEXI_setlasterr( "Couldn't allocate internal memory needed for bank writer." );
 			return 0;
 		}
@@ -1294,7 +1288,7 @@ exit:
 int wclosebank( SINSTANCE *instance, int bigendian, int platform )
 {
 	int filler = 0;
-	int padding[4] = { 0 };
+	int padding[8] = { 0 };
 	int maxPatch = -1;
 	int sampleDataPosition = 0;
 	int totalRAMSize;
@@ -1554,7 +1548,6 @@ int wclosebank( SINSTANCE *instance, int bigendian, int platform )
 				}
 			}
 			offset = gtell( pOut ) % headeralign;
-			// SDK bug: padding holds 16 bytes, but GameCube banks align to 32, so up to 15 bytes past it are written.
 			if ( offset && gwrite( pOut, padding, (int)( headeralign - offset ) ) != headeralign - offset )
 			{
 				SIMEXI_setlasterr( "File error writing to bank." );

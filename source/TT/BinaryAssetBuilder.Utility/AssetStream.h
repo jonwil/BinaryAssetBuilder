@@ -22,7 +22,6 @@ struct AssetHeader
 	unsigned int InstanceDataSize;
 	unsigned int RelocationDataSize;
 	unsigned int ImportsDataSize;
-	// SDK bug: nothing sets these four bytes, so a saved header carries what the allocation held.
 	unsigned int Unknown1C;
 };
 

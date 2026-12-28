@@ -30,7 +30,8 @@ DecoderExtended *DecoderExtended::CreateInstance( System *pSystem, unsigned int 
 
 	DecoderExtended *pInstance;
 	pSystem->New( &pInstance, fullSize, alignment );
-	// SDK bug: a failed allocation is not checked for, and is written through.
+	if ( !pInstance )
+		return 0;
 	unsigned int allocAddress = ( unsigned int )pInstance + sizeof( DecoderExtended );
 	LinearAlloc( &pInstance->mpSampleBuffer, &allocAddress, sampleBufferInstanceSize, sampleBufferAlignment );
 	LinearAlloc( &pInstance->mpSampleBufferStorage, &allocAddress, storageSize, 128 );
@@ -200,6 +201,8 @@ void DecoderExtended::TranslateF32ToS16( void *pSrc, void *pDst, int numSamples 
 
 DecoderExtended *DecoderRegistry::DecoderExtendedFactory( DecoderHandle handle, unsigned int numChannels, unsigned int maxRequests, System *pSystem )
 {
+	if ( !handle || !pSystem || numChannels <= 0 )
+		return 0;
 	DecoderRegistry *pDecoderRegistry;
 	Decoder *pDecoder;
 	DecoderExtended *pDecoderExtended = DecoderExtended::CreateInstance( pSystem, numChannels );
@@ -223,21 +226,27 @@ DecoderExtended *DecoderRegistry::DecoderExtendedFactory( DecoderHandle handle, 
 Error:
 	if ( pDecoderExtended )
 	{
-		pDecoderExtended->Release();
+		pSystem->Delete( pDecoderExtended );
 	}
 	return 0;
 }
 
 EncoderExtended *EncoderRegistry::EncoderExtendedFactory( EncoderHandle handle, int numChannels, int sampleRate, System *pSystem )
 {
+	if ( !handle || !pSystem || numChannels <= 0 )
+		return 0;
 	EncoderExtended *pEncoderExtended = EncoderExtended::CreateInstance( pSystem );
 	if ( !pEncoderExtended )
 	{
 		return pEncoderExtended;
 	}
 	EncoderDesc *pEncoderDesc = ( EncoderDesc * )handle;
-	// SDK bug: the encoder is not checked for, and a failed one is written through.
 	pEncoderExtended->SetEncoder( pEncoderDesc->CreateInstance( numChannels, sampleRate, pSystem ) );
+	if ( !pEncoderExtended->GetEncoder() )
+	{
+		pSystem->Delete( pEncoderExtended );
+		return 0;
+	}
 	pEncoderExtended->GetEncoder()->SetSystem( pSystem );
 	pEncoderExtended->GetEncoder()->SetChannels( numChannels );
 	pEncoderExtended->GetEncoder()->SetSampleRate( sampleRate );

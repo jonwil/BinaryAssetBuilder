@@ -134,13 +134,12 @@ int SIMEX_filterreverbsound( SSOUND *sound, int preset, int level )
 		for ( j = 0; j < sound->numsamples; ++j )
 			buf[i][j] = (float)sound->sample[i][j];
 		applyreverb0( frames, sound->samplerate, buf[i] );
-		// SDK bug: The last positive sample's index becomes the count, dropping that sample.
 		for ( j = frames - 1; j >= 0; --j )
 		{
-			if ( buf[i][j] >= 1.0 )
+			if ( buf[i][j] >= 1.0 || buf[i][j] <= -1.0 )
 			{
-				if ( j > numsamples )
-					numsamples = j;
+				if ( j + 1 > numsamples )
+					numsamples = j + 1;
 				break;
 			}
 		}
@@ -156,8 +155,7 @@ int SIMEX_filterreverbsound( SSOUND *sound, int preset, int level )
 		if ( sound->sample[i] )
 			Simex::Allocator::Free( sound->sample[i] );
 		sound->sample[i] = (short *)Simex::Allocator::Alloc( numsamples * sizeof( short ) );
-		// SDK bug: Tests the reverb buffer again instead of the new sample buffer.
-		if ( !buf[i] )
+		if ( !sound->sample[i] )
 		{
 			SIMEXI_setlasterr( "Couldn't allocate memory to add reverb." );
 			return 0;

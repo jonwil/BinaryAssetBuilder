@@ -716,13 +716,9 @@ int SIMEX_write( SINSTANCE *instance, SINFO *info, int element )
 		SIMEX_freesinfo( orig );
 	}
 exit:
-	if ( test && !orig )
+	if ( test )
 	{
 		gfree( test );
-	}
-	if ( test && orig )
-	{
-		SIMEX_freesinfo( test );
 	}
 	if ( formatabout )
 	{
@@ -971,8 +967,7 @@ int SIMEXI_addssound( SINFO *info, int element )
 			SIMEXI_setlasterr( "Not enough memory for SSOUND allocation." );
 			return -1;
 		}
-		// SDK bug: the new sound is set to its defaults through the count of sounds, not the element it was allocated for.
-		SIMEX_defaultssound( info->sound[info->numsounds] );
+		SIMEX_defaultssound( info->sound[element] );
 	}
 	return 0;
 }
@@ -1042,6 +1037,11 @@ void SIMEX_defaultsinfo( SINFO *info )
 	info->defaultfps = 1;
 	info->numsounds = 1;
 	info->sound[0] = (SSOUND *)galloc( sizeof( SSOUND ) );
+	if ( !info->sound[0] )
+	{
+		info->numsounds = 0;
+		return;
+	}
 	SIMEX_defaultssound( info->sound[0] );
 	for ( i = 1; i < SIMEX_MAXSOUNDS; i++ )
 	{
@@ -1325,9 +1325,26 @@ int SIMEX_freesinfo( SINFO *info )
 	return 1;
 }
 
+SINFO *SIMEXI_allocatesinfo()
+{
+	SINFO *info = (SINFO *)galloc( sizeof( SINFO ) );
+	if ( !info )
+		return NULL;
+	SIMEX_defaultsinfo( info );
+	if ( !info->sound[0] )
+	{
+		gfree( info );
+		return NULL;
+	}
+	return info;
+}
+
 int SIMEXI_allocatetracks( SSOUND *sound )
 {
 	int i;
+	if ( sound->channels <= 0 || sound->channels > SIMEX_MAXCHANNELS ||
+		 (unsigned int)sound->numsamples > 0x7fffffff / sizeof( short ) )
+		return -1;
 	for ( i = 0; i < sound->channels; i++ )
 	{
 		sound->sample[i] = (short *)galloc( sound->numsamples * 2 );
@@ -1336,6 +1353,7 @@ int SIMEXI_allocatetracks( SSOUND *sound )
 			for ( i = i - 1; i >= 0; i-- )
 			{
 				gfree( sound->sample[i] );
+				sound->sample[i] = NULL;
 			}
 			SIMEXI_setlasterr( "Couldn't allocate memory for audio samples." );
 			return -1;

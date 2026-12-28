@@ -100,14 +100,13 @@ int GetInfo( SINSTANCE *instance, SINFO **info, int element )
 		SIMEXI_setlasterr( "An attempt to get info from a patch element other than 0 was made." );
 		return 0;
 	}
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	newinfo = *info;
 	if ( !newinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( newinfo );
 	cursound = newinfo->sound[0];
 	if ( InitializeQTML( 0 ) || EnterMovies() )
 	{

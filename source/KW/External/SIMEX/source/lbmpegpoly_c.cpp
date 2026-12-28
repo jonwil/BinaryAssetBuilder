@@ -107,9 +107,6 @@ static const float cos8_0 = 0.541196108f;
 static const float cos8_1 = 1.30656302f;
 static const float cos4_0 = 0.707106769f;
 
-// SDK bug: simultaneous decodes share the DCT work buffer.
-static float bufs[64];
-
 static void dct64( float *out0, float *out1, float *samples );
 
 void CMpegBase::PolySynth( int channel, float *pOut, float *pIn )
@@ -190,6 +187,7 @@ void CMpegBase::PolySynth( int channel, float *pOut, float *pIn )
 
 static void dct64( float *out0, float *out1, float *samples )
 {
+	float bufs[64];
 	bufs[0] = samples[0] + samples[31];
 	bufs[31] = ( samples[0] - samples[31] ) * cos64_0;
 	bufs[1] = samples[1] + samples[30];

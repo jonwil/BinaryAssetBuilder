@@ -76,6 +76,9 @@ void EaLayer32BlockBuilder::Reset()
 	}
 
 	lameenc = lame_init();
+	failed = !lameenc || !converter || (pcmbuffersize && !pcmbuffer);
+	if (failed)
+		return;
 	converter->reset();
 	numconvertedgranules = 0;
 	nextconvertedgranule = 0;
@@ -98,7 +101,11 @@ void EaLayer32BlockBuilder::Reset()
 		lameenc->mode = MONO;
 	}
 
-	lame_init_params(lameenc);
+	if (lame_init_params(lameenc) < 0)
+	{
+		failed = true;
+		return;
+	}
 	mp3version = lameenc->version;
 }
 
@@ -136,9 +143,16 @@ void EaLayer32BlockBuilder::ResizeMp3Buffer(int samples)
 
 	if (availableSpace < neededSpace)
 	{
-		mp3buffersize += 4096 + AlignUp(neededSpace, 4096);
+		unsigned int newSize = mp3buffersize + 4096 + AlignUp(neededSpace, 4096);
 		unsigned char* pOldBuffer = mp3buffer;
-		mp3buffer = static_cast<unsigned char*>(system->Alloc(mp3buffersize, 0, 16));
+		mp3buffer = static_cast<unsigned char*>(system->Alloc(newSize, 0, 16));
+		if (!mp3buffer)
+		{
+			mp3buffer = pOldBuffer;
+			failed = true;
+			return;
+		}
+		mp3buffersize = newSize;
 
 		if (pOldBuffer != 0)
 		{
@@ -199,11 +213,18 @@ void EaLayer32BlockBuilder::CopyCrossfade(float* pSrc0, float* pSrc1, int numSam
 
 void EaLayer32BlockBuilder::FeedLame(float* pSrc0, float* pSrc1, int numSamples)
 {
-	if (0 < numSamples)
+	if (!failed && 0 < numSamples)
 	{
 		ResizeMp3Buffer(numSamples);
+		if (failed)
+			return;
 		int maxBytes = static_cast<int>(mp3buffersize - mp3bufferend);
 		int bytesWritten = lame_encode_buffer_float(lameenc, pSrc0, pSrc1, numSamples, &mp3buffer[mp3bufferend], maxBytes);
+		if (bytesWritten < 0)
+		{
+			failed = true;
+			return;
+		}
 		mp3bufferend += bytesWritten;
 		lastsample0 = pSrc0[numSamples - 1];
 
@@ -216,22 +237,26 @@ void EaLayer32BlockBuilder::FeedLame(float* pSrc0, float* pSrc1, int numSamples)
 
 void EaLayer32BlockBuilder::FinishLame()
 {
-	if (0 < mp3bufferstart)
-	{
-		unsigned int bufferedBytes = mp3bufferend - mp3bufferstart;
-		memmove(mp3buffer, &mp3buffer[mp3bufferstart], bufferedBytes);
-		mp3bufferend = bufferedBytes;
-		mp3bufferstart = 0;
-	}
-
+	if (failed)
+		return;
+	ResizeMp3Buffer(0);
+	if (failed)
+		return;
 	int maxBytes = static_cast<int>(mp3buffersize - mp3bufferend);
 	int bytesWritten = lame_encode_finish(lameenc, &mp3buffer[mp3bufferend], maxBytes);
 	lameenc = 0;
+	if (bytesWritten < 0)
+	{
+		failed = true;
+		return;
+	}
 	mp3bufferend += bytesWritten;
 }
 
 void EaLayer32BlockBuilder::Feed(float* pSampleData0, float* pSampleData1, int numSamples)
 {
+	if (failed || numSamples <= 0)
+		return;
 	residualsamples += numSamples;
 	int latencyRemoved = CopyLatency(pSampleData0, pSampleData1, numSamples);
 	int encodeSamples = numSamples - latencyRemoved;
@@ -242,7 +267,7 @@ void EaLayer32BlockBuilder::Feed(float* pSampleData0, float* pSampleData1, int n
 	}
 
 	float* pSrc0 = &pSampleData0[latencyRemoved];
-	float* pSrc1 = &pSampleData1[latencyRemoved];
+	float* pSrc1 = numchannels == 2 ? &pSampleData1[latencyRemoved] : pSrc0;
 	CopyCrossfade(pSrc0, pSrc1, encodeSamples);
 	FeedLame(pSrc0, pSrc1, encodeSamples);
 
@@ -295,7 +320,7 @@ void EaLayer32BlockBuilder::Flush()
 
 void EaLayer32BlockBuilder::DecodeCrossfade()
 {
-	if (iscrossfadeready || latencycollected < latencytotal || crossfadecollected < crossfadetotal)
+	if (failed || iscrossfadeready || latencycollected < latencytotal || crossfadecollected < crossfadetotal)
 	{
 		return; 
 	}
@@ -318,7 +343,11 @@ void EaLayer32BlockBuilder::DecodeCrossfade()
 		ENDIAN::FromBig(packedHeader, *reinterpret_cast<int*>(&mp3buffer[index]));
 		GplLame::MPEGAUDIOHDR parsedHeader;
 		parsedHeader.version = static_cast<unsigned char>(mp3version);
-		GplLame::ParseMP3header(packedHeader, &parsedHeader);
+		if (!GplLame::ParseMP3header(packedHeader, &parsedHeader))
+		{
+			failed = true;
+			return;
+		}
 		index += parsedHeader.framebytes;
 
 		if (index <= mp3bufferend)
@@ -331,6 +360,15 @@ void EaLayer32BlockBuilder::DecodeCrossfade()
 	{
 		unsigned char* pTempBlockBuffer = static_cast<unsigned char*>(system->Alloc(static_cast<unsigned int>(granulesNeeded * EaLayer32Block::MAX_BLOCK_SIZE_BYTES), 0, 16));
 		GplLame::MP3toEA* pTempConverter = static_cast<GplLame::MP3toEA*>(system->Alloc(sizeof(GplLame::MP3toEA), 0, 16));
+		if (!pTempBlockBuffer || !pTempConverter)
+		{
+			if (pTempBlockBuffer)
+				system->Free(pTempBlockBuffer);
+			if (pTempConverter)
+				system->Free(pTempConverter);
+			failed = true;
+			return;
+		}
 		pTempConverter->reset();
 		unsigned int mp3BufferPos = mp3bufferstart;
 		int blockBufferPos = 0;
@@ -343,6 +381,13 @@ void EaLayer32BlockBuilder::DecodeCrossfade()
 			if (nextConvertedGranule == numConvertedGranules)
 			{
 				int bytesConsumed = pTempConverter->parse(&mp3buffer[mp3BufferPos]);
+				if (bytesConsumed <= 0)
+				{
+					system->Free(pTempBlockBuffer);
+					system->Free(pTempConverter);
+					failed = true;
+					return;
+				}
 				mp3BufferPos += bytesConsumed;
 				numConvertedGranules = pTempConverter->getgranulecount();
 				nextConvertedGranule = 0;
@@ -366,6 +411,16 @@ void EaLayer32BlockBuilder::DecodeCrossfade()
 		DecoderExtended* pDecoder = pDecoderRegistry->DecoderExtendedFactory(decoderHandle, static_cast<unsigned int>(numchannels), 1, system);
 		system->Unlock();
 		float* pTempDecodeBuffer = static_cast<float*>(system->Alloc(crossfadecollected * numchannels * sizeof(float), 0, 16));
+		if (!pDecoder || !pTempDecodeBuffer)
+		{
+			if (pDecoder)
+				pDecoder->Release();
+			if (pTempDecodeBuffer)
+				system->Free(pTempDecodeBuffer);
+			system->Free(pTempBlockBuffer);
+			failed = true;
+			return;
+		}
 		pDecoder->Feed(pTempBlockBuffer, crossfadecollected, Decoder::FEEDTYPE_NEW);
 		pDecoder->Decode(pTempDecodeBuffer, crossfadecollected);
 		pDecoder->Release();
@@ -426,66 +481,47 @@ void EaLayer32BlockBuilder::ApplyCrossFade(float* pDecodedData)
 
 	static const float maxValue = scaleFactor - 1;
 	static const float minValue = -scaleFactor;
-	float* pValue = &pcmbuffer[latencycollected];
-
-	for (int i = 0; i < crossfadecollected * numchannels; i++)
+	for (int channel = 0; channel < numchannels; channel++)
 	{
-		if (*pValue < minValue)
+		float* pValues = &pcmbuffer[channel * pcmbuffersize + latencycollected];
+		for (int i = 0; i < crossfadecollected; i++)
 		{
-			*pValue = minValue;
-		}
-		else if (maxValue < *pValue)
-		{
-			*pValue = maxValue;
+			if (pValues[i] < minValue)
+				pValues[i] = minValue;
+			else if (maxValue < pValues[i])
+				pValues[i] = maxValue;
 		}
 	}
 }
 
 bool EaLayer32BlockBuilder::GetMp3FrameSize(unsigned int offset, int* pFrameSize, int* pSamples)
 {
-	bool isFrameReady;
+	if (pFrameSize)
+		*pFrameSize = 0;
+	if (pSamples)
+		*pSamples = 0;
+	if (!mp3buffer || offset > mp3bufferend || mp3bufferend - offset < GplLame::LAYER3_HEADER_BYTES)
+		return false;
 
-	if (mp3buffer == 0 || mp3bufferend < offset + GplLame::LAYER3_HEADER_BYTES)
+	unsigned int packedHeader;
+	ENDIAN::FromBig(packedHeader, *reinterpret_cast<int*>(&mp3buffer[offset]));
+	GplLame::MPEGAUDIOHDR parsedHeader;
+	parsedHeader.version = static_cast<unsigned char>(mp3version);
+	if (!GplLame::ParseMP3header(packedHeader, &parsedHeader))
 	{
-		if (pFrameSize)
-		{
-			*pFrameSize = 0;
-		}
-
-		if (pSamples)
-		{
-			*pSamples = 0;
-		}
-
-		isFrameReady = false;
+		failed = true;
+		return false;
 	}
-	else
-	{
-		unsigned int packedHeader;
-		ENDIAN::FromBig(packedHeader, *reinterpret_cast<int*>(&mp3buffer[offset]));
-		GplLame::MPEGAUDIOHDR parsedHeader;
-		parsedHeader.version = static_cast<unsigned char>(mp3version);
-		GplLame::ParseMP3header(packedHeader, &parsedHeader);
-
-		if (pFrameSize)
-		{
-			*pFrameSize = parsedHeader.framebytes;
-		}
-
-		if (pSamples)
-		{
-			*pSamples = parsedHeader.numframes;
-		}
-
-		isFrameReady = (offset + parsedHeader.framebytes <= mp3bufferend);
-	}
-
-	return isFrameReady;
+	if (pFrameSize)
+		*pFrameSize = parsedHeader.framebytes;
+	if (pSamples)
+		*pSamples = parsedHeader.numframes;
+	return parsedHeader.framebytes <= mp3bufferend - offset;
 }
 
 bool EaLayer32BlockBuilder::IsBlockAvailable()
 {
-	if (residualsamples <= 0)
+	if (failed || residualsamples <= 0)
 	{
 		return false;
 	}
@@ -514,35 +550,13 @@ bool EaLayer32BlockBuilder::IsBlockAvailable()
 
 	int granulesAvailable = numconvertedgranules - nextconvertedgranule;
 
-	if (granulesAvailable < granulesNeeded)
+	unsigned int frameOffset = mp3bufferstart;
+	int bytes;
+	int samples;
+	while (granulesAvailable < granulesNeeded && GetMp3FrameSize(frameOffset, &bytes, &samples))
 	{
-		if (GplLame::LAYER3_HEADER_BYTES <= mp3bufferend - mp3bufferstart)
-		{
-			int bytes;
-			int samples;
-			unsigned int frameOffset = mp3bufferstart;
-			GetMp3FrameSize(frameOffset, &bytes, &samples);
-
-			if (mp3bufferstart + bytes <= mp3bufferend)
-			{
-				granulesAvailable += samples / GplLame::LAYER3_GRANULE_SAMPLES;
-
-				if (granulesAvailable < granulesNeeded)
-				{
-					frameOffset += bytes;
-
-					if (GplLame::LAYER3_HEADER_BYTES <= mp3bufferend - frameOffset)
-					{
-						GetMp3FrameSize(frameOffset, &bytes, &samples);
-
-						if (frameOffset + bytes <= mp3bufferend)
-						{
-							granulesAvailable += samples / GplLame::LAYER3_GRANULE_SAMPLES;
-						}
-					}
-				}
-			}
-		}
+		granulesAvailable += samples / GplLame::LAYER3_GRANULE_SAMPLES;
+		frameOffset += bytes;
 	}
 
 	return granulesNeeded <= granulesAvailable;
@@ -551,6 +565,11 @@ bool EaLayer32BlockBuilder::IsBlockAvailable()
 void EaLayer32BlockBuilder::ConvertGranules()
 {
 	int bytesConsumed = converter->parse(&mp3buffer[mp3bufferstart]);
+	if (bytesConsumed <= 0)
+	{
+		failed = true;
+		return;
+	}
 	numconvertedgranules = converter->getgranulecount();
 	nextconvertedgranule = 0;
 	mp3bufferstart += bytesConsumed;

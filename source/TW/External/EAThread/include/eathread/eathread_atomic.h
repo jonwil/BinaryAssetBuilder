@@ -45,7 +45,11 @@ public:
 
 	ValueType GetValue() const
 	{
+#ifdef EA_VIEWER_RA3
+		return mValue;
+#else
 		return _InterlockedExchangeAdd( (long volatile *)&mValue, 0 );
+#endif
 	}
 
 	ValueType SetValue( ValueType n )

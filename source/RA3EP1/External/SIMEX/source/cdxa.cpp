@@ -52,14 +52,13 @@ int infocdxa( SINSTANCE *instance, SINFO **info, int element )
 	}
 	Simex::FileHandle::Seek( instance->g, 0 );
 	Simex::FileHandle::Read( instance->g, subheader, 4 );
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	pinfo = *info;
 	if ( !pinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( pinfo );
 	sound = pinfo->sound[0];
 	if ( subheader[3] & 1 )
 		sound->channels = 2;

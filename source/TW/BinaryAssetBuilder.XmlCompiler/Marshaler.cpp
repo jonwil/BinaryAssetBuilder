@@ -4,11 +4,10 @@ namespace Marshaler
 namespace Utils
 {
 
-inline unsigned int Tokenize( std::auto_ptr<char> &buffer, const char *text )
+inline unsigned int Tokenize( std::vector<char> &buffer, const char *text )
 {
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	buffer.reset( new char[strlen( text ) + 1] );
-	char *dest = buffer.get();
+	buffer.resize( strlen( text ) + 1 );
+	char *dest = &buffer[0];
 	unsigned int count = 0;
 	while ( *text )
 	{
@@ -127,21 +126,19 @@ void Marshal( const char *text, float *&object, Relo::Tracker &tracker, const Pe
 	tracker.Pop();
 }
 
-// SDK bug: a percentage given as an element is neither scaled to a fraction nor put in the target's byte order.
-void Marshal( INode *node, float &object, Relo::Tracker &tracker, const PercentageTag & )
+void Marshal( INode *node, float &object, Relo::Tracker &tracker, const PercentageTag &dummy )
 {
 	if ( !node )
 		return;
-	Marshal( node->GetValue(), object, NullState() );
+	Marshal( node->GetValue(), object, tracker, dummy );
 	node->Release();
 }
 
-// SDK bug: nothing is pushed for the value, so it is written through the pointer while that is still null.
 void Marshal( INode *node, float *&object, Relo::Tracker &tracker, const PercentageTag &dummy )
 {
 	if ( !node )
 		return;
-	Marshal( node->GetValue(), *object, tracker, dummy );
+	Marshal( node->GetValue(), object, tracker, dummy );
 	node->Release();
 }
 
@@ -153,10 +150,13 @@ void Marshal( const char *text, float &object, Relo::Tracker &tracker, const Pos
 	tracker.EndianCorrect( (unsigned int &)object );
 }
 
-// SDK bug: nothing is pushed for the value, so it is written through the pointer while that is still null.
 void Marshal( const char *text, float *&object, Relo::Tracker &tracker, const PositiveNonZeroRealTag &dummy )
 {
+	if ( !text )
+		return;
+	tracker.Push( &object );
 	Marshal( text, *object, tracker, dummy );
+	tracker.Pop();
 }
 
 void Marshal( const char *text, float &object, Relo::Tracker &tracker, const AngleTag & )
@@ -221,9 +221,8 @@ void Marshal( const char *text, SageAngle &object, Relo::Tracker &tracker )
 			break;
 		}
 	}
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	std::auto_ptr<char> buffer( new char[strlen( text ) + 1] );
-	char *number = buffer.get();
+	std::vector<char> buffer( strlen( text ) + 1 );
+	char *number = &buffer[0];
 	strcpy( number, text );
 	if ( suffix )
 		number[suffix - text] = 0;
@@ -248,9 +247,8 @@ void Marshal( const char *text, SageTime &object, Relo::Tracker &tracker )
 			break;
 		}
 	}
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	std::auto_ptr<char> buffer( new char[strlen( text ) + 1] );
-	char *number = buffer.get();
+	std::vector<char> buffer( strlen( text ) + 1 );
+	char *number = &buffer[0];
 	strcpy( number, text );
 	if ( suffix )
 		number[suffix - text] = 0;

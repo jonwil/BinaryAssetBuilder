@@ -9,12 +9,12 @@ public ref class ReferencedFileBuffer
 {
 private:
 	System::Collections::Generic::List<unsigned char> ^m_Data;
-	std::map<int, int> *m_Positions;
+	System::Collections::Generic::Dictionary<System::String ^, int> ^m_Positions;
+	System::Collections::Generic::Dictionary<System::String ^, int> ^m_Patches;
 
 public:
 	ReferencedFileBuffer();
 
-	// SDK bug: the map of positions is never deleted.
 	~ReferencedFileBuffer()
 	{
 	}

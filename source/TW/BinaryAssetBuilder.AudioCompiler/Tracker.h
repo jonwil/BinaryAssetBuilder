@@ -88,14 +88,13 @@ private:
 		unsigned int m_Offset;
 		unsigned int m_Target;
 
-		// SDK bug: orders by the block and the target, not the offset in the block.
 		bool operator<( const Bookmark &right ) const
 		{
 			if ( m_Block < right.m_Block )
 				return true;
 			if ( m_Block > right.m_Block )
 				return false;
-			return m_Target < right.m_Target;
+			return m_Offset < right.m_Offset;
 		}
 	};
 
@@ -262,8 +261,7 @@ public:
 
 		char *instanceData = (char *)chunk->InstanceData;
 		char *dest = instanceData;
-		// SDK bug: the offsets are never deleted.
-		unsigned int *blockOffsets = new unsigned int[m_Blocks.size()];
+		std::vector<unsigned int> blockOffsets( m_Blocks.size() );
 		unsigned int remaining = m_TotalSize;
 		int blockIndex = 0;
 		for ( BlockIterator it = m_Blocks.begin(); it != m_Blocks.end(); ++it )

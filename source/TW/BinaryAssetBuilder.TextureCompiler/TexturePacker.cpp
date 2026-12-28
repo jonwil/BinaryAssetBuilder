@@ -5,11 +5,11 @@ namespace BinaryAssetBuilder
 namespace TextureCompiler
 {
 
-// SDK bug: neither constructor sets HasNormalMaps, which only AddTexture sets, to true.
 TexturePacker::TexturePacker() :
 	BaseImage( NULL ),
 	NormalImage( NULL )
 {
+	HasNormalMaps = false;
 	Packed = false;
 }
 
@@ -17,6 +17,7 @@ TexturePacker::TexturePacker( SageBinaryData::TerrainTextureAtlas *atlas ) :
 	BaseImage( NULL ),
 	NormalImage( NULL )
 {
+	HasNormalMaps = false;
 	Packed = false;
 	Textures.reserve( atlas->m_Tile.m_count );
 	for ( const SageBinaryData::TerrainTextureTile *it = atlas->m_Tile.begin(), *end = atlas->m_Tile.end(); it != end; ++it )

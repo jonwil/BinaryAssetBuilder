@@ -13,16 +13,15 @@ namespace Utility
 
 NameBuffer::NameBuffer()
 	: m_Data( gcnew List<unsigned char>() )
-	, m_Positions( new std::map<int, int>() )
+	, m_Positions( gcnew Dictionary<String ^, int>() )
 {
 }
 
 int NameBuffer::AddName( String ^name )
 {
-	// SDK bug: a name is known by its GetHashCode, so one whose hash an earlier name has gets that name's position.
-	std::map<int, int>::iterator found = m_Positions->find( name->GetHashCode() );
-	if ( found != m_Positions->end() )
-		return found->second;
+	int found;
+	if ( m_Positions->TryGetValue( name, found ) )
+		return found;
 
 	IntPtr ansiName = Marshal::StringToHGlobalAnsi( name );
 	unsigned char *current = (unsigned char *)ansiName.ToPointer();
@@ -34,7 +33,7 @@ int NameBuffer::AddName( String ^name )
 	m_Data->Add( 0 );
 	Marshal::FreeHGlobal( ansiName );
 
-	m_Positions->insert( std::make_pair( name->GetHashCode(), position ) );
+	m_Positions->Add( name, position );
 	return position;
 }
 

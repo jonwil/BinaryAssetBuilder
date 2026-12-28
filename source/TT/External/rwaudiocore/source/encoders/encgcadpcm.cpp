@@ -738,7 +738,8 @@ void GcadpcmEnc::Refine( double **table, int order, int count, double **data, in
 	LinearAllocAddSize( &size, ( order + 1 ) * sizeof( double ), GCADPCM_ALIGN );
 	System *pSystem = GetSystem();
 	void *pBuffer = pSystem->Alloc( size, "GcadpcmEnc Refine", 16 );
-	// SDK bug: the allocation is used without checking for failure.
+	if ( !pBuffer )
+		return;
 	void *pMemory = pBuffer;
 	double **sums;
 	int *counts;
@@ -896,6 +897,7 @@ void GcadpcmEnc::CodeBookGen( short *pSrc, int numSamples, short *pCodeBook )
 	short *input;
 
 	System *pSystem = GetSystem();
+	MemSet( pCodeBook, 0, GCADPCM_NUMCOEF * GCADPCM_COEFORDER * sizeof( short ) );
 	threshold = 10.0;
 	order = GCADPCM_COEFORDER;
 	iterations = 2;
@@ -921,7 +923,8 @@ void GcadpcmEnc::CodeBookGen( short *pSrc, int numSamples, short *pCodeBook )
 	LinearAllocAddSize( &size, blocks * sizeof( double * ), GCADPCM_ALIGN );
 	LinearAllocAddSize( &size, blocks * rowSize, GCADPCM_ALIGN );
 	void *pBuffer = pSystem->Alloc( size, "GcadpcmEnc CodeBookGen", 16 );
-	// SDK bug: the allocation is used without checking for failure.
+	if ( !pBuffer )
+		return;
 	void *pMemory = pBuffer;
 	LinearAlloc( &table, &pMemory, count * sizeof( double * ), GCADPCM_ALIGN );
 	for ( i = 0; i < count; ++i )
@@ -1027,7 +1030,11 @@ void GcadpcmEnc::CodeBookGen( short *pSrc, int numSamples, short *pCodeBook )
 			vector[j] += table[0][j];
 		}
 	}
-	// SDK bug: silent input can leave no predictors to average.
+	if ( !used )
+	{
+		pSystem->Free( pBuffer );
+		return;
+	}
 	for ( j = 1; j <= order; ++j )
 	{
 		vector[j] /= used;
@@ -1121,8 +1128,7 @@ int GcadpcmEnc::Flush( unsigned char *pDst, int *pNumBytes, void *pSeekData, int
 	}
 	const int samplesPerBlock = GCADPCM_NIBBLESPERFRAME - 2;
 	unsigned int adpcmSize = RoundUp( numSamples, samplesPerBlock ) / samplesPerBlock * GCADPCM_BYTESPERBLOCK;
-	// SDK bug: the remainder itself is added as padding.
-	unsigned int padding = adpcmSize % 32;
+	unsigned int padding = ( 32 - adpcmSize % 32 ) % 32;
 	adpcmSize += padding;
 	ENDIAN::ToBig( header.adpcmSize, adpcmSize );
 	MemCpy( pDst, &header, sizeof( header ) );

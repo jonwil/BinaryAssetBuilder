@@ -26,11 +26,10 @@ int Pcm24BigDec::DecodeEvent( Decoder *pDecoder, SampleBuffer *pSampleBuffer, in
 	{
 		unsigned char *pSrc = pChannel + channel * 3;
 		float *pDst = pSampleBuffer->LockChannel( channel );
-		// SDK bug: the input advances by one sample even for interleaved channels.
 		for ( unsigned int i = 0; i < numSamples; i++ )
 		{
 			pDst[i] = ( ( ( ( pSrc[0] << 8 ) | pSrc[1] ) << 8 | pSrc[2] ) << 8 ) * ( 1.0f / 2147483648.0f );
-			pSrc += 3;
+			pSrc += numChannels * 3;
 		}
 	}
 	pThis->mpSrc += numChannels * numSamples * 3;

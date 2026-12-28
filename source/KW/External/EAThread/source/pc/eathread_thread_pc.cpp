@@ -143,16 +143,19 @@ EA::Thread::Thread::Thread()
 	mThreadData.mpData = NULL;
 }
 
-// SDK bug: the copy and the assignment add a reference to the data of a thread that has not begun, which is NULL, and the assignment never releases the data it held.
 EA::Thread::Thread::Thread( const Thread &t ) : mThreadData( t.mThreadData )
 {
-	mThreadData.mpData->mnRefCount.Increment();
+	if ( mThreadData.mpData )
+		mThreadData.mpData->AddRef();
 }
 
 EA::Thread::Thread &EA::Thread::Thread::operator=( const Thread &t )
 {
+	if ( t.mThreadData.mpData )
+		t.mThreadData.mpData->AddRef();
+	if ( mThreadData.mpData )
+		mThreadData.mpData->Release();
 	mThreadData = t.mThreadData;
-	mThreadData.mpData->mnRefCount.Increment();
 	return *this;
 }
 

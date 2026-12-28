@@ -85,6 +85,7 @@ System *System::CreateInstance( EA::Allocator::ICoreAllocator *pAllocator, int c
 		goto Error;
 	}
 	pSystem = new( pSystem ) System;
+	pSystem->mpObjectIdRegistry = 0;
 	pSystem->mpCommandBuffer = 0;
 	pSystem->mpVoiceListNodes = 0;
 	pSystem->mCpuFrequency = 1.0f;
@@ -155,7 +156,6 @@ Error:
 		{
 			pSystem->mpAllocator->Free( pSystem->mpVoiceListNodes );
 		}
-		// SDK bug: the earlier allocation failures leave this pointer uninitialised.
 		if ( pSystem->mpObjectIdRegistry )
 		{
 			pSystem->mpAllocator->Free( pSystem->mpObjectIdRegistry );

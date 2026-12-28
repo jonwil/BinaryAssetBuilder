@@ -26,11 +26,10 @@ int Pcm8UnsignedDec::DecodeEvent( Decoder *pDecoder, SampleBuffer *pSampleBuffer
 	{
 		unsigned char *pSrc = pChannel + channel;
 		float *pDst = pSampleBuffer->LockChannel( channel );
-		// SDK bug: the input advances by one sample even for interleaved channels.
 		for ( unsigned int i = 0; i < numSamples; i++ )
 		{
 			pDst[i] = ( *pSrc - 128 ) * ( 1.0f / 128.0f );
-			pSrc += 1;
+			pSrc += numChannels;
 		}
 	}
 	pThis->mpSrc += numChannels * numSamples;

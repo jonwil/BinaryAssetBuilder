@@ -63,9 +63,7 @@ HRESULT CVolumeTexture::LoadTexture( nvImage<rgba_t> &image, const CHAR *strForm
 		return hr;
 	}
 
-	// SDK bug: the result of the setup, which fails on an invalid format, is dropped.
-	SetupTexture();
-	return S_OK;
+	return SetupTexture();
 }
 
 HRESULT CVolumeTexture::SetupTexture()
@@ -85,8 +83,7 @@ HRESULT CVolumeTexture::SetupTexture()
 	DWORD dwXboxFormat = GetXboxFormat();
 	if ( dwXboxFormat == D3DFMT_DXT4 && m_pImage->Unknown08 != 1 && m_pImage->Unknown08 != 6 )
 	{
-		// SDK bug: stores the HRESULT of the lookup, not the index it finds.
-		m_dwFormatIndex = FormatFromXboxFormat( D3DFMT_DXT1 );
+		FormatFromXboxFormat( D3DFMT_DXT1, &m_dwFormatIndex );
 		lstrcpyA( m_strFormat, "D3DFMT_DXT1" );
 	}
 
@@ -185,12 +182,11 @@ HRESULT CVolumeTexture::SaveImage( DWORD *pdwDataSize, DWORD dwLevels, DWORD dwA
 		if ( MAKELINFMT( BaseDesc.Format ) == D3DFMT_LIN_DXT1 || MAKELINFMT( BaseDesc.Format ) == D3DFMT_LIN_DXT2 || MAKELINFMT( BaseDesc.Format ) == D3DFMT_LIN_DXT4 )
 			dwCopyFlags |= XGCOMPRESS_ALPHADIVIDE;
 
-		// SDK bug: green and blue are swapped in the source swizzle, unlike the 2D textures'.
 		SrcFormat = (D3DFORMAT)MAKED3DFMT2( GPUTEXTUREFORMAT_32_32_32_32_FLOAT,
 		                                    GPUENDIAN_NONE, FALSE,
 		                                    GPUSIGN_SIGNED, GPUSIGN_SIGNED, GPUSIGN_SIGNED, GPUSIGN_SIGNED,
 		                                    GPUNUMFORMAT_INTEGER,
-		                                    GPUSWIZZLE_X, GPUSWIZZLE_Z, GPUSWIZZLE_Y, GPUSWIZZLE_W );
+		                                    GPUSWIZZLE_X, GPUSWIZZLE_Y, GPUSWIZZLE_Z, GPUSWIZZLE_W );
 
 		DstFormat = (D3DFORMAT)( BaseDesc.Format & ~D3DFORMAT_TILED_MASK );
 
@@ -200,23 +196,22 @@ HRESULT CVolumeTexture::SaveImage( DWORD *pdwDataSize, DWORD dwLevels, DWORD dwA
 
 	for ( DWORD dwLevel = 0; dwLevel < dwLevels; dwLevel++ )
 	{
-		// SDK bug: the level's volume is never released.
 		D3DVolume *pVolume = NULL;
 		pTextureHeader->GetVolumeLevel( dwLevel, &pVolume );
 
 		XGTEXTURE_DESC MipLevelDesc;
 		XGGetVolumeDesc( pVolume, &MipLevelDesc );
+		pVolume->Release();
 
 		DWORD dwMipLevelOffset = XGGetMipLevelOffset( pTextureHeader, 0, dwLevel );
 
 		if ( dwLevel > 0 && dwMipSize > 0 )
 			dwMipLevelOffset += dwBaseSize;
 
-		// SDK bug: the width is scaled by the depth of the base level at every level.
-		pImages[0]->Resize( MipLevelDesc.Width * m_dwDepth, MipLevelDesc.Height, IMG_FILTER_BOX, 0 );
+		pImages[0]->Resize( MipLevelDesc.Width * MipLevelDesc.Depth, MipLevelDesc.Height, IMG_FILTER_BOX, 0 );
 		VOID *pSrcBits = pImages[0]->m_pData;
 		DWORD dwSrcRowPitch = sizeof( D3DXCOLOR ) * MipLevelDesc.Width;
-		DWORD dwSrcSlicePitch = dwSrcRowPitch * MipLevelDesc.Width;
+		DWORD dwSrcSlicePitch = dwSrcRowPitch * MipLevelDesc.Height;
 
 		if ( bTiled )
 		{

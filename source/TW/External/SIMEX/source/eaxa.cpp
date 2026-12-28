@@ -55,8 +55,9 @@ void decxa16c( MXAPACKET16 *packet )
 		else
 		{
 			packet->numframes -= 28;
-			// SDK bug: The predictor index is not checked against the four filter pairs.
 			shift = *packet->psrc >> 4;
+			if ( shift >= 4 )
+				shift = 0;
 			coeff1 = xafp[shift].coeff1;
 			coeff2 = xafp[shift].coeff2;
 			shift = ( *packet->psrc & 15 ) + 8;

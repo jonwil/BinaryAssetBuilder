@@ -14,10 +14,9 @@ int SIMEXI_readgccodebook( Simex::FileHandle *g, SSOUND *sound, int bigendian, i
 		SIMEXI_setlasterr( "Couldn't allocate memory for code book data." );
 		return -1;
 	}
-	Simex::FileHandle::Read( g, coefs, 33 );
-	// SDK bug: the pointer is tested again instead of what Simex::FileHandle::Read returned, so a short read goes unnoticed.
-	if ( !coefs )
+	if ( Simex::FileHandle::Read( g, coefs, 33 ) != 33 )
 	{
+		Simex::Allocator::Free( coefs );
 		SIMEXI_setlasterr( "Couldn't read code book data." );
 		return -1;
 	}
@@ -43,10 +42,9 @@ int SIMEXI_readTsSidebandData( Simex::FileHandle *g, SSOUND *sound, int channel,
 		SIMEXI_setlasterr( "Couldn't allocate memory for ts sideband data." );
 		return -1;
 	}
-	Simex::FileHandle::Read( g, data, size );
-	// SDK bug: the pointer is tested again instead of what Simex::FileHandle::Read returned, so a short read goes unnoticed.
-	if ( !data )
+	if ( Simex::FileHandle::Read( g, data, size ) != size )
 	{
+		Simex::Allocator::Free( data );
 		SIMEXI_setlasterr( "Couldn't read ts sideband data." );
 		return -1;
 	}
@@ -488,14 +486,13 @@ int iinfopatch( SINSTANCE *instance, SINFO **info, int platform, int bigendian, 
 	}
 	if ( !resettimbre( timbre, platform ) )
 		goto error;
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	newsinfo = *info;
 	if ( !newsinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for SINFO structure." );
 		goto error;
 	}
-	SIMEX_defaultsinfo( newsinfo );
 	cursound = newsinfo->sound[newsinfo->numsounds - 1];
 	if ( !Simex::FileHandle::Read( instance->g, &tag, 1 ) )
 	{
@@ -551,10 +548,9 @@ int iinfopatch( SINSTANCE *instance, SINFO **info, int platform, int bigendian, 
 				SIMEXI_setlasterr( "Couldn't allocate memory for user data." );
 				return 0;
 			}
-			Simex::FileHandle::Read( instance->g, userdatabuf, tagsize );
-			// SDK bug: the pointer is tested again instead of what Simex::FileHandle::Read returned, so a short read goes unnoticed.
-			if ( !userdatabuf )
+			if ( Simex::FileHandle::Read( instance->g, userdatabuf, tagsize ) != tagsize )
 			{
+				Simex::Allocator::Free( userdatabuf );
 				SIMEXI_setlasterr( "Couldn't read user data." );
 				return 0;
 			}
@@ -795,8 +791,7 @@ int isbank( Simex::FileHandle *g, int bigendian, int platform )
 	if ( !Simex::FileHandle::Seek( g, savepos + 20 ) )
 		return 0;
 	numpatches = bigendian ? Simex::FileHandle::GetM( &bankheader.numpatches, 2 ) : Simex::FileHandle::GetI( &bankheader.numpatches, 2 );
-	// SDK bug: i is never incremented, so a bank whose offsets are all zero is read past its table.
-	while ( i < numpatches )
+	for ( ; i < numpatches; ++i )
 	{
 		if ( !Simex::FileHandle::Read( g, rawoffset, 4 ) )
 			return 0;
@@ -1302,7 +1297,7 @@ exit:
 int wclosebank( SINSTANCE *instance, int bigendian, int platform )
 {
 	int zero = 0;
-	int padding[4] = { 0 };
+	int padding[8] = { 0 };
 	int maxelement = -1;
 	int dataoffset = 0;
 	int dataend = 0;
@@ -1560,7 +1555,6 @@ int wclosebank( SINSTANCE *instance, int bigendian, int platform )
 				}
 			}
 			remainder = Simex::FileHandle::Tell( g ) % headeralign;
-			// SDK bug: padding holds 16 bytes, but GameCube banks align to 32, so up to 15 bytes past it are written.
 			if ( remainder && Simex::FileHandle::Write( g, padding, (int)( headeralign - remainder ) ) != headeralign - remainder )
 			{
 				SIMEXI_setlasterr( "File error writing to bank." );

@@ -9,12 +9,11 @@ public ref class NameBuffer
 {
 private:
 	System::Collections::Generic::List<unsigned char> ^m_Data;
-	std::map<int, int> *m_Positions;
+	System::Collections::Generic::Dictionary<System::String ^, int> ^m_Positions;
 
 public:
 	NameBuffer();
 
-	// SDK bug: the map of positions is never deleted.
 	~NameBuffer()
 	{
 	}

@@ -49,7 +49,8 @@ private:
 	int bufferedencodeddatabytes;
 	int granulesproduced;
 
-	void PreEncodeSetup(float *pSrc, int samples);
+	void ClearStream();
+	bool PreEncodeSetup(float *pSrc, int samples);
 	int EncodeBlock(unsigned char *pDst, int numSamples, int *bytesEncoded, int flush);
 	int ParseMP3header(unsigned int hdr, GplLame::MPEGAUDIOHDR *pmah);
 	lame_global_flags *InitLAYER3(GplLame::EALAYER3STRUCT *pLameStruct, int numChannels);

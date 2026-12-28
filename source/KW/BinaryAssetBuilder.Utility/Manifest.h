@@ -21,6 +21,8 @@ private:
 	array<ReferencedManifest ^> ^m_ReferencedManifests;
 	Manifest ^m_PatchManifest;
 
+	bool ReadManifest( System::String ^fileName, array<System::String ^> ^patchSearchPaths, System::Collections::Generic::List<System::String ^> ^ancestors );
+
 	void Free();
 
 public:
@@ -135,6 +137,12 @@ public:
 	}
 
 	System::String ^StringFromHash( unsigned int hash );
+
+	!Manifest()
+	{
+		delete[] m_pBuffer;
+		m_pBuffer = NULL;
+	}
 
 	~Manifest()
 	{

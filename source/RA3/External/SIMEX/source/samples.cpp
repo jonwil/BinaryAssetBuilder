@@ -255,41 +255,32 @@ int simportSIGN24LIT_INTf( Simex::FileHandle *g, __int64 offsets[], int startfra
 	int samplerep, int param, SCOMPSTATE *compstate[], short *sample[], SSOUND *sound )
 {
 	// Suppress the unused parameter warning for uncompressed samples.
-	compstate = compstate;
-	SIMEX::CSign24IntDecS16 *pDecoder = new SIMEX::CSign24IntDecS16;
-	unsigned char *buf;
+	if ( channels <= 0 || channels > SIMEX_MAXCHANNELS )
+		return 0;
+	SIMEX::CSign24IntDecS16 decoder;
+	unsigned char buf[SIMEX_MAXCHANNELS * 3];
+	short *output[SIMEX_MAXCHANNELS];
 	int channelindex;
 	short numchannels = (short)channels;
-	pDecoder->SetState( &numchannels );
+	decoder.SetState( &numchannels );
 	int size = channels * 3;
-	buf = (unsigned char *)Simex::Allocator::Alloc( size );
-	short **output = (short **)Simex::Allocator::Alloc( channels * sizeof( short * ) );
-	memset( output, 0, channels * sizeof( short * ) );
 	for ( int frame = startframe; frame < startframe + numframes; ++frame )
 	{
-		if ( !Simex::FileHandle::Read( g, buf, size ) )
+		if ( Simex::FileHandle::Read( g, buf, size ) != size )
 		{
-			// SDK bug: the 24-bit reader reports a 16-bit read error and leaks its allocations.
-			SIMEXI_setlasterr( "Couldn't read 16-bit samples from file." );
+			SIMEXI_setlasterr( "Couldn't read 24-bit samples from file." );
 			return 0;
 		}
-		// SDK bug: the byte count assumes 16-bit samples.
-		pDecoder->Feed( buf, channels * 2, 1 );
+		decoder.Feed( buf, size, 1 );
 		for ( channelindex = 0; channelindex < channels; ++channelindex )
 			output[channelindex] = &sample[channelindex][frame];
-		pDecoder->Decode( output, 1 );
+		decoder.Decode( output, 1 );
 		if ( !( frame & 0xfff ) )
 		{
 			float percent = frame * 100.0f / ( startframe + numframes );
 			SIMEXI_progresscb( RoundToInt( percent ) );
 		}
 	}
-	memset( output, 0, channels * sizeof( short * ) );
-	if ( output )
-		Simex::Allocator::Free( output );
-	if ( buf )
-		Simex::Allocator::Free( buf );
-	delete pDecoder;
 	return 1;
 }
 
@@ -297,41 +288,32 @@ int simportSIGN24BIG_INTf( Simex::FileHandle *g, __int64 offsets[], int startfra
 	int samplerep, int param, SCOMPSTATE *compstate[], short *sample[], SSOUND *sound )
 {
 	// Suppress the unused parameter warning for uncompressed samples.
-	compstate = compstate;
-	SIMEX::CSign24bIntDecS16 *pDecoder = new SIMEX::CSign24bIntDecS16;
-	unsigned char *buf;
+	if ( channels <= 0 || channels > SIMEX_MAXCHANNELS )
+		return 0;
+	SIMEX::CSign24bIntDecS16 decoder;
+	unsigned char buf[SIMEX_MAXCHANNELS * 3];
+	short *output[SIMEX_MAXCHANNELS];
 	int channelindex;
 	short numchannels = (short)channels;
-	pDecoder->SetState( &numchannels );
+	decoder.SetState( &numchannels );
 	int size = channels * 3;
-	buf = (unsigned char *)Simex::Allocator::Alloc( size );
-	short **output = (short **)Simex::Allocator::Alloc( channels * sizeof( short * ) );
-	memset( output, 0, channels * sizeof( short * ) );
 	for ( int frame = startframe; frame < startframe + numframes; ++frame )
 	{
-		if ( !Simex::FileHandle::Read( g, buf, size ) )
+		if ( Simex::FileHandle::Read( g, buf, size ) != size )
 		{
-			// SDK bug: the 24-bit reader leaks its allocations on a read error.
 			SIMEXI_setlasterr( "Couldn't read 24-bit samples from file." );
 			return 0;
 		}
-		// SDK bug: the byte count assumes 16-bit samples.
-		pDecoder->Feed( buf, channels * 2, 1 );
+		decoder.Feed( buf, size, 1 );
 		for ( channelindex = 0; channelindex < channels; ++channelindex )
 			output[channelindex] = &sample[channelindex][frame];
-		pDecoder->Decode( output, 1 );
+		decoder.Decode( output, 1 );
 		if ( !( frame & 0xfff ) )
 		{
 			float percent = frame * 100.0f / ( startframe + numframes );
 			SIMEXI_progresscb( RoundToInt( percent ) );
 		}
 	}
-	memset( output, 0, channels * sizeof( short * ) );
-	if ( output )
-		Simex::Allocator::Free( output );
-	if ( buf )
-		Simex::Allocator::Free( buf );
-	delete pDecoder;
 	return 1;
 }
 
@@ -376,8 +358,8 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 {
 	if ( SIMEXI_isbigendian() && channels == 1 )
 	{
-		// SDK bug: neither path checks for a short read.
-		Simex::FileHandle::Read( g, &sample[0][startframe], ( endframe - startframe + 1 ) * 2 );
+		int bytes = ( endframe - startframe + 1 ) * 2;
+		return Simex::FileHandle::Read( g, &sample[0][startframe], bytes ) == bytes;
 	}
 	else
 	{
@@ -387,6 +369,8 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 		__int64 size = Simex::FileHandle::Len( g ) - Simex::FileHandle::Tell( g );
 		if ( samplesRequested <= 0 )
 			return ret;
+		if ( channels <= 0 || channels > SIMEX_MAXCHANNELS || size < (__int64)samplesRequested * channels * 2 || size > 0x7fffffff )
+			return 0;
 		void *pData = Simex::Allocator::Alloc( (int)size );
 		System *instance = System::GetInstance();
 		instance->Lock();
@@ -394,10 +378,16 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 		DecoderRegistry::DecoderHandle handle = pRegistry->GetDecoderHandle( 'P6B0' );
 		DecoderExtended *pDecoder = pRegistry->DecoderExtendedFactory( handle, channels, 1, instance );
 		instance->Unlock();
-		Simex::FileHandle::Read( g, pData, (int)size );
+		if ( !pDecoder || !pData || Simex::FileHandle::Read( g, pData, (int)size ) != size )
+		{
+			if ( pDecoder )
+				pDecoder->Release();
+			if ( pData )
+				Simex::Allocator::Free( pData );
+			return 0;
+		}
 		pDecoder->Feed( pData, samplesRequested, Decoder::FEEDTYPE_NEW );
-		short **output = (short **)Simex::Allocator::Alloc( channels * sizeof( short * ) );
-		memset( output, 0, channels * sizeof( short * ) );
+		short *output[SIMEX_MAXCHANNELS];
 		for ( int channel = 0; channel < channels; ++channel )
 			output[channel] = &sample[channel][startframe];
 		numDecoded = pDecoder->Decode( output, samplesRequested );
@@ -407,7 +397,6 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 			ret = 0;
 		}
 		pDecoder->Release();
-		Simex::Allocator::Free( output );
 		Simex::Allocator::Free( pData );
 		return ret;
 	}
@@ -644,7 +633,6 @@ int simportEAXA_helper( Simex::FileHandle *g, short *sample[], SIMEX::CEAXABLKDe
 	return 1;
 }
 
-// SDK bug: the XA, GCADPCM and Xbox ADPCM readers leak the decoder on a read error.
 int simportEAXA_BLKf( Simex::FileHandle *g, __int64 offsets[], int channels, int startframe, int endframe, SCOMPSTATE *compstate[], short *sample[], SSOUND *sound )
 {
 	int count;
@@ -677,9 +665,11 @@ int simportEAXA_BLKf( Simex::FileHandle *g, __int64 offsets[], int channels, int
 			pDecoder->SetState( &xastate );
 			while ( remaining > 0 )
 			{
-				if ( !Simex::FileHandle::Read( g, input, 15 ) )
+				if ( Simex::FileHandle::Read( g, input, 15 ) != 15 )
 				{
 					SIMEXI_setlasterr( "Couldn't read XA samples." );
+					delete pDecoder;
+					compstate[ch]->decoder = NULL;
 					return 0;
 				}
 				if ( remaining >= 28 )
@@ -712,26 +702,41 @@ int simportEAXA_BLKf( Simex::FileHandle *g, __int64 offsets[], int channels, int
 				remaining = sound->loopstart + 1;
 				error = simportEAXA_helper( g, sample, pDecoder, ch, &destframe, &fileoffset, remaining );
 				if ( error <= 0 )
+				{
+					delete pDecoder;
+					compstate[ch]->decoder = NULL;
 					return error;
+				}
 				Simex::FileHandle::Seek( g, compstate[ch]->loopoffset + filebase );
 				fileoffset = Simex::FileHandle::Tell( g );
 				remaining = sound->loopend - sound->loopstart + 1;
 				error = simportEAXA_helper( g, sample, pDecoder, ch, &destframe, &fileoffset, remaining );
 				if ( error <= 0 )
+				{
+					delete pDecoder;
+					compstate[ch]->decoder = NULL;
 					return error;
+				}
 			}
 			else
 			{
 				error = simportEAXA_helper( g, sample, pDecoder, ch, &destframe, &fileoffset, remaining );
 				if ( error <= 0 )
+				{
+					delete pDecoder;
+					compstate[ch]->decoder = NULL;
 					return error;
+				}
 			}
 		}
 		xastate = pDecoder->GetState();
 		compstate[ch]->history1 = xastate.sample1;
 		compstate[ch]->history2 = xastate.sample2;
 		if ( destframe >= sound->numsamples )
+		{
 			delete pDecoder;
+			compstate[ch]->decoder = NULL;
+		}
 		else
 			compstate[ch]->decoder = pDecoder;
 	}
@@ -917,9 +922,11 @@ int simpGCADPCM( Simex::FileHandle *g, __int64 offsets[], int channels, int star
 		pos = startframe;
 		while ( remaining > 0 )
 		{
-			if ( !Simex::FileHandle::Read( g, input, 8 ) )
+			if ( Simex::FileHandle::Read( g, input, 8 ) != 8 )
 			{
 				SIMEXI_setlasterr( "Couldn't read GCADPCM samples." );
+				delete pDecoder;
+				compstate[ch]->decoder = NULL;
 				return 0;
 			}
 			if ( remaining >= 14 )
@@ -942,7 +949,10 @@ int simpGCADPCM( Simex::FileHandle *g, __int64 offsets[], int channels, int star
 			remaining -= 14;
 		}
 		if ( pos >= sound->numsamples )
+		{
 			delete pDecoder;
+			compstate[ch]->decoder = NULL;
+		}
 		else
 			compstate[ch]->decoder = pDecoder;
 	}
@@ -968,9 +978,10 @@ int simportXBOXADPCMf( Simex::FileHandle *g, __int64 offsets[], int startframedi
 		pDecoder = new SIMEX::CXboxADPCMDecS16;
 		while ( left > 0 )
 		{
-			if ( !Simex::FileHandle::Read( g, input, 36 ) )
+			if ( Simex::FileHandle::Read( g, input, 36 ) != 36 )
 			{
 				SIMEXI_setlasterr( "Couldn't read XBOXADPCM samples." );
+				delete pDecoder;
 				return 0;
 			}
 			pDecoder->Feed( input, 36 );
@@ -1278,10 +1289,8 @@ int simportLAYER123f( Simex::FileHandle *g, __int64 offsets[], int channels, int
 	samplesdecoded = pDecoder->Decode( sampleptr, remaining );
 	if ( samplesdecoded < remaining )
 	{
-		// SDK bug: the decoder and its input buffer leak on a decode error.
 		SIMEXI_setlasterr( "Error decoding MPEG Layer 123 data." );
 		ret = 0;
-		goto done;
 	}
 	pDecoder->Release();
 	Simex::Allocator::Free( pBuffer );
@@ -1423,8 +1432,7 @@ int SIMEXI_importsamples( Simex::FileHandle *g, __int64 offsets[], int startfram
 
 	SIMEXI_vectorCODA();
 	endframe = startframe + numframes - 1;
-	// SDK bug: a single sample at the start of the sound is skipped.
-	if ( endframe <= 0 )
+	if ( numframes <= 0 || endframe < 0 )
 		return 1;
 	if ( startframedisk )
 	{
@@ -1497,9 +1505,8 @@ int SIMEXI_exportmemneeded( int numsamples, SSOUND *sound )
 		return numsamples * sound->channels * 2 + header;
 	if ( sound->samplerep == SIMEX_S8_INT || sound->samplerep == SIMEX_S8_BLK || sound->samplerep == SIMEX_U8_INT )
 		return numsamples * sound->channels + header;
-	// SDK bug: the 8-bit test is repeated and the 24-bit formats are missing.
-	if ( sound->samplerep == SIMEX_S8_INT || sound->samplerep == SIMEX_S8_BLK || sound->samplerep == SIMEX_U8_INT )
-		return numsamples * sound->channels + header;
+	if ( sound->samplerep == SIMEX_S24L_INT || sound->samplerep == SIMEX_S24B_INT )
+		return numsamples * sound->channels * 3 + header;
 	if ( sound->samplerep == SIMEX_EAXA_BLK )
 	{
 		if ( numsamples % 28 )
@@ -1991,9 +1998,9 @@ int sexpATRAC3_INT( SINSTANCE *instance, SSTREAM *stream, int startframe, int en
 	tmpwavinfo.sound[0] = sound;
 	tmpwavinfo.numsounds = 1;
 	origsamplerep = sound->samplerep;
-	// SDK bug: on failure the sample representation is left changed.
 	sound->samplerep = SIMEX_S16L_INT;
 	error = SIMEX_write( wavInstance, &tmpwavinfo, 0 );
+	sound->samplerep = (char)origsamplerep;
 	if ( !error )
 	{
 		SIMEXI_setlasterr( "Couldn't write temp .wav file for ATRAC encode!\n" );
@@ -2111,17 +2118,23 @@ int sexpATRAC3_INT( SINSTANCE *instance, SSTREAM *stream, int startframe, int en
 		SIMEXI_setlasterr( "ATRAC encoding - at3tool returned errors or was not present!\n" );
 		goto failed;
 	}
-	sound->samplerep = (char)origsamplerep;
 	file = Simex::FileHandle::Open( "tmpatrac12341234.at3" );
+	if ( !file )
+		goto failed;
 	length = (int)Simex::FileHandle::Len( file );
 	samples = Simex::Allocator::Alloc( length );
 	if ( !samples )
 	{
-		// SDK bug: the encoded file remains open on allocation failure.
+		Simex::FileHandle::Close( file );
 		SIMEXI_setlasterr( "ATRAC encoding - ERROR ALLOCATING MEMORY!\n" );
 		goto failed;
 	}
-	Simex::FileHandle::Read( file, samples, length );
+	if ( Simex::FileHandle::Read( file, samples, length ) != length )
+	{
+		Simex::FileHandle::Close( file );
+		Simex::Allocator::Free( samples );
+		goto failed;
+	}
 	Simex::FileHandle::Close( file );
 	SIMEXI_streamwrite( stream, samples, length );
 	Simex::Allocator::Free( samples );
@@ -2544,10 +2557,9 @@ int writeEAXA( SSTREAM *stream, int startframe, int numframes, int channel, SSOU
 					output[j] = (short)( sound->sample[channel][frame + j] * (float)j / blocksize );
 					temp[j] = temp[j] + output[j];
 				}
-				// SDK bug: the padding reads the sample just past the block.
 				end = j;
 				for ( ; j < 28; ++j )
-					temp[j] = sound->sample[channel][frame + end];
+					temp[j] = end ? sound->sample[channel][frame + end - 1] : 0;
 				special = 0;
 			}
 			--pcmblocks;
@@ -2683,9 +2695,8 @@ int sexpEAXA_BLK( SINSTANCE *instance, SSTREAM *stream, int startframe, int endf
 		if ( sound->playloc & SIMEX_PLAYLOC_IOPCPU )
 			addheader = 0;
 	}
-	// SDK bug: the platform test dereferences instance even when it is null.
 	ps2 = 0;
-	if ( instance->fileformat == SIMEX_PS2STREAM || instance->fileformat == SIMEX_PS2BANK )
+	if ( instance && ( instance->fileformat == SIMEX_PS2STREAM || instance->fileformat == SIMEX_PS2BANK ) )
 		ps2 = 1;
 	for ( channel = 0; channel < sound->channels; ++channel )
 	{
@@ -2853,8 +2864,7 @@ int sexportc1CDXAf( Simex::FileHandle *g, int startframe, int endframe, short *s
 	}
 	for ( frame = startframe; frame < numsamples; frame += 28 )
 	{
-		// SDK bug: an inclusive end exactly 28 samples ahead copies 29 samples.
-		if ( frame + 28 >= endframe )
+		if ( endframe - frame < 28 )
 		{
 			for ( i = 0; i <= endframe - frame; ++i )
 			{
@@ -2926,8 +2936,7 @@ int sexportc2CDXAf( Simex::FileHandle *g, int startframe, int endframe, short *s
 	}
 	for ( frame = startframe; frame < frames; frame += 28 )
 	{
-		// SDK bug: an inclusive end exactly 28 samples ahead copies 29 samples.
-		if ( frame + 28 >= endframe )
+		if ( endframe - frame < 28 )
 		{
 			for ( index = 0; index <= endframe - frame; ++index )
 			{

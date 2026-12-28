@@ -57,7 +57,7 @@ int CEALayer3DecF::Decode( float *dest[], int samples )
 	{
 		if ( !mDecodedCount )
 		{
-			if ( !mInputSize )
+			if ( mInputSize < 2 )
 				return decoded;
 			if ( mReset )
 			{
@@ -71,18 +71,24 @@ int CEALayer3DecF::Decode( float *dest[], int samples )
 			if ( status < 0 && mDecoder.mpDecodedFrame )
 				memset( mDecoder.mpDecodedFrame, 0, mDecoder.mFrameSize );
 			compressedSize = mDecoder.cFrameSize;
+			if ( compressedSize < 0 || compressedSize >= mInputSize || !mDecoder.mChannels )
+				return -1;
 			mInputData += compressedSize + 1;
 			mInputSize -= compressedSize + 1;
 			mDecodedCount = mDecoder.mFrameSize / ( sizeof( float ) * mDecoder.mChannels );
 			mDecodedStart = 0;
-			// SDK bug: The next block marker is read even when the frame used the last input byte.
-			if ( *mInputData == 0xee )
+			if ( mInputSize > 0 && *mInputData == 0xee )
 			{
+				if ( mInputSize < 5 )
+					return -1;
 				saved = mInputData;
 				ENDIAN::FromBig( offset, mInputData + 1 );
 				mInputData += 2;
 				ENDIAN::FromBig( rawframes, mInputData + 1 );
 				mInputData += 2;
+				if ( offset < 0 || offset > mDecodedCount || rawframes < 0 || rawframes > offset ||
+					 5 + rawframes * 2 * mDecoder.mChannels > mInputSize )
+					return -1;
 				destBuf = mDecoder.mpDecodedFrame + ( mDecodedCount - offset );
 				if ( mDecoder.mChannels == 2 )
 				{

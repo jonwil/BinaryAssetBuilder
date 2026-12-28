@@ -70,14 +70,19 @@ static int findchunk( GSTREAM *g, unsigned int id, int *count )
 	while ( currentpos < filelength )
 	{
 		nread = gread( g, chunk, 8 );
-		if ( nread < 8 )
+		if ( nread != 8 )
 			goto notfound;
 		if ( ggetm( chunk, 4 ) != id )
 		{
 			if ( ggetm( chunk, 4 ) == 'RIFF' )
 				currentpos += 12;
 			else
-				currentpos += ggeti( &chunk[4], 4 ) + 8;
+			{
+				unsigned int size = ggeti( &chunk[4], 4 );
+				if ( (__int64)size + 8 > filelength - currentpos )
+					goto notfound;
+				currentpos += size + ( size & 1 ) + 8;
+			}
 			gseek( g, currentpos );
 		}
 		else if ( ggetm( chunk, 4 ) == 'data' && ggeti( &chunk[4], 4 ) <= 0 )
@@ -138,19 +143,26 @@ int iswave( GSTREAM *g )
 	unsigned char fmtchunk[24];
 
 	savedpos = (int)gtell( g );
-	if ( gread( g, riff, 12 ) && ggetm( riff, 4 ) == 'RIFF' && ggetm( &riff[8], 4 ) == 'WAVE' )
+	if ( gread( g, riff, 12 ) == 12 && ggetm( riff, 4 ) == 'RIFF' && ggetm( &riff[8], 4 ) == 'WAVE' )
 	{
-		while ( gread( g, chunkheader, 8 ) )
+		while ( gread( g, chunkheader, 8 ) == 8 )
 		{
 			if ( ggetm( chunkheader, 4 ) != 'fmt ' )
-				gseek( g, gtell( g ) + ggeti( &chunkheader[4], 4 ) );
+			{
+				unsigned int size = ggeti( &chunkheader[4], 4 );
+				__int64 next = gtell( g ) + size + ( size & 1 );
+				if ( next > glen( g ) )
+					break;
+				gseek( g, next );
+			}
 			else
 			{
 				gseek( g, gtell( g ) - 8 );
 				break;
 			}
 		}
-		if ( gread( g, fmtchunk, 24 ) && ( ggeti( &fmtchunk[8], 2 ) == 1 || ggeti( &fmtchunk[8], 2 ) == 0xfffe ) )
+		if ( gread( g, fmtchunk, 24 ) == 24 && !memcmp( fmtchunk, "fmt ", 4 ) &&
+			 ggeti( &fmtchunk[4], 4 ) >= 16 && ( ggeti( &fmtchunk[8], 2 ) == 1 || ggeti( &fmtchunk[8], 2 ) == 0xfffe ) )
 		{
 			gseek( g, savedpos );
 			return 100;
@@ -181,15 +193,22 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		return 0;
 	}
 	gseek( instance->g, 0 );
-	if ( !gread( instance->g, riff, 12 ) )
+	if ( gread( instance->g, riff, 12 ) != 12 ||
+		 memcmp( riff, "RIFF", 4 ) || memcmp( &riff[8], "WAVE", 4 ) )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
 		return 0;
 	}
-	while ( gread( instance->g, subchunk, 8 ) )
+	while ( gread( instance->g, subchunk, 8 ) == 8 )
 	{
 		if ( ggetm( subchunk, 4 ) != 'fmt ' )
-			gseek( instance->g, gtell( instance->g ) + ggeti( &subchunk[4], 4 ) );
+		{
+			unsigned int size = ggeti( &subchunk[4], 4 );
+			__int64 next = gtell( instance->g ) + size + ( size & 1 );
+			if ( next > glen( instance->g ) )
+				break;
+			gseek( instance->g, next );
+		}
 		else
 		{
 			gseek( instance->g, gtell( instance->g ) - 8 );
@@ -197,7 +216,8 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		}
 	}
 	fmtchunkpos = (int)gtell( instance->g );
-	if ( !gread( instance->g, wfmt, 24 ) )
+	if ( gread( instance->g, wfmt, 24 ) != 24 ||
+		 memcmp( wfmt, "fmt ", 4 ) || ggeti( &wfmt[4], 4 ) < 16 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
 		return 0;
@@ -207,7 +227,7 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		if ( ggeti( &wfmt[8], 2 ) == 0xfffe )
 		{
 			gseek( instance->g, fmtchunkpos );
-			if ( !gread( instance->g, wfmt, 48 ) )
+			if ( ggeti( &wfmt[4], 4 ) < 40 || gread( instance->g, wfmt, 48 ) != 48 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
 				return 0;
@@ -219,33 +239,38 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 			return 0;
 		}
 	}
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	unsigned int channels = ggeti( &wfmt[10], 2 );
+	if ( !channels || channels > SIMEX_MAXCHANNELS || !ggeti( &wfmt[12], 4 ) )
+	{
+		SIMEXI_setlasterr( "Invalid Wave channel count or sample rate." );
+		return 0;
+	}
+	*info = SIMEXI_allocatesinfo();
 	pinfo = *info;
 	if ( !pinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( pinfo );
 	sound = pinfo->sound[0];
-	sound->channels = ggeti( &wfmt[10], 2 );
+	sound->channels = channels;
 	saveg = instance->g;
 	numinvalid = 0;
 	chunkpos = findchunk( instance->g, 'smpl', &numinvalid );
 	if ( chunkpos >= 0 )
 	{
 		gseek( instance->g, chunkpos );
-		if ( !gread( instance->g, smplchunk, 44 ) )
+		if ( gread( instance->g, smplchunk, 44 ) != 44 )
 		{
 			SIMEXI_setlasterr( "Couldn't read from file." );
-			return 0;
+			goto fail;
 		}
 		if ( ggeti( &smplchunk[36], 4 ) > 0 )
 		{
-			if ( !gread( instance->g, rawloop, 24 ) )
+			if ( gread( instance->g, rawloop, 24 ) != 24 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
-				return 0;
+				goto fail;
 			}
 			sound->loopstart = ggeti( &rawloop[8], 4 );
 			sound->loopend = ggeti( &rawloop[12], 4 );
@@ -257,24 +282,20 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	if ( chunkpos < 0 )
 	{
 		SIMEXI_setlasterr( "Couldn't find data chunk." );
-		return 0;
+		goto fail;
 	}
 	gseek( instance->g, chunkpos );
-	if ( !gread( instance->g, subchunk, 8 ) )
+	if ( gread( instance->g, subchunk, 8 ) != 8 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
-		return 0;
+		goto fail;
 	}
+	if ( ggeti( &subchunk[4], 4 ) > glen( instance->g ) - gtell( instance->g ) )
+		goto fail;
 	sound->samplerate = ggeti( &wfmt[12], 4 );
 	sound->numsamples = ggeti( &subchunk[4], 4 ) / sound->channels;
 	if ( ggeti( &wfmt[22], 2 ) == 8 )
 		sound->samplerep = SIMEX_U8_INT;
-	else if ( ggeti( &wfmt[22], 2 ) == 16 )
-	{
-		sound->samplerep = SIMEX_S16L_INT;
-		sound->numsamples /= 2;
-	}
-	// SDK bug: 16 bits is tested twice, so this branch is never taken.
 	else if ( ggeti( &wfmt[22], 2 ) == 16 )
 	{
 		sound->samplerep = SIMEX_S16L_INT;
@@ -288,10 +309,15 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	else
 	{
 		SIMEXI_setlasterr( "Unsupported bits per sample in Wave importer." );
-		return 0;
+		goto fail;
 	}
 	sound->Unknown040 = (int)gtell( instance->g );
 	return 1;
+
+fail:
+	SIMEX_freesinfo( *info );
+	*info = NULL;
+	return 0;
 }
 
 int readwave( SINSTANCE *instance, SINFO *info, int element )
@@ -321,18 +347,17 @@ int readwave( SINSTANCE *instance, SINFO *info, int element )
 	if ( chunkpos >= 0 )
 	{
 		gseek( instance->g, chunkpos );
-		// SDK bug: this and the returns below leave without freeing the compression states.
-		if ( !gread( instance->g, smplchunk, 44 ) )
+		if ( gread( instance->g, smplchunk, 44 ) != 44 )
 		{
 			SIMEXI_setlasterr( "Couldn't read from file." );
-			return 0;
+			goto exit;
 		}
 		if ( ggeti( &smplchunk[36], 4 ) > 0 )
 		{
-			if ( !gread( instance->g, rawloop, 24 ) )
+			if ( gread( instance->g, rawloop, 24 ) != 24 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
-				return 0;
+				goto exit;
 			}
 			sound->loopstart = ggeti( &rawloop[8], 4 );
 			sound->loopend = ggeti( &rawloop[12], 4 );
@@ -344,13 +369,13 @@ int readwave( SINSTANCE *instance, SINFO *info, int element )
 	if ( chunkpos < 0 )
 	{
 		SIMEXI_setlasterr( "Couldn't find data chunk." );
-		return 0;
+		goto exit;
 	}
 	gseek( instance->g, chunkpos );
-	if ( !gread( instance->g, subchunk, 8 ) )
+	if ( gread( instance->g, subchunk, 8 ) != 8 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
-		return 0;
+		goto exit;
 	}
 	offsets[0] = (int)gtell( instance->g );
 	memcpy( &oldsound, sound, sizeof( SSOUND ) );
@@ -431,8 +456,10 @@ int writewave( SINSTANCE *instance, SINFO *info, int element )
 	else if ( sound->samplerep == SIMEX_U8_INT )
 		outbits = 8;
 	else
-		// SDK bug: the exporter continues with zero bits per sample.
+	{
 		SIMEXI_setlasterr( "Unsupported bits per sample in Wave exporter." );
+		goto exit;
+	}
 	gputi( &wfmt[16], ( outbits >> 3 ) * sound->channels * sound->samplerate, 4 );
 	gputi( &wfmt[20], ( outbits >> 3 ) * sound->channels, 2 );
 	gputi( &wfmt[22], outbits, 2 );
@@ -448,8 +475,10 @@ int writewave( SINSTANCE *instance, SINFO *info, int element )
 		else if ( sound->channels == 4 )
 			gputi( &wfmt[28], 0x33, 4 );
 		else
-			// SDK bug: an invalid channel count leaves the speaker mask unset.
+		{
 			SIMEXI_setlasterr( "Invalid number of channels in Wave exporter.  Only 1, 2, 4 or 6 are allowed." );
+			goto exit;
+		}
 		if ( *(short *)&wfmt[26] == outbits )
 		{
 			wfmt[32] = 0x01;

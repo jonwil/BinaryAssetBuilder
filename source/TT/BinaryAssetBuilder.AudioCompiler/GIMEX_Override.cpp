@@ -248,13 +248,15 @@ GSTREAM * __stdcall gopen( const char *filename )
 			}
 			else
 			{
-				// SDK bug: the file is left open.
+				if ( fp != stdin && fp != stdout )
+					fclose( fp );
 				gprintf( "gopen - UNABLE TO ALLOCATE MEMORY FOR FILE HANDLE (%s)\n", filename );
 			}
 		}
 		else
 		{
-			// SDK bug: the file is left open.
+			if ( fp != stdin && fp != stdout )
+				fclose( fp );
 			gprintf( "gopen - SEEK ON OPEN FAILED (%s)\n", filename );
 		}
 	}
@@ -322,6 +324,8 @@ GSTREAM * __stdcall gwopen( const char *filename )
 		}
 		else
 		{
+			if ( fp != stdout )
+				fclose( fp );
 			gprintf( "gwopen - UNABLE TO ALLOCATE MEMORY FOR FILE HANDLE (%s)\n", filename );
 		}
 	}

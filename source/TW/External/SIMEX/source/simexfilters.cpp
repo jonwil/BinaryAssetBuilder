@@ -263,8 +263,7 @@ float SIMEXI_getalignratio( int samplerate, int loopstart, int loopend, int alig
 		err = newloopend + 1 - newloopstart;
 		err = err % alignment;
 		if ( err > halfalign )
-			// SDK bug: the error past half the alignment is measured from the half, not from the error.
-			err = alignment - halfalign;
+			err = alignment - err;
 	} while ( err > tolerance && newrate > 100 && newrate < 65536 );
 	return scale;
 }
@@ -734,8 +733,8 @@ int SIMEX_filterremoveuserdata_by_id( SSOUND *sound, SIMEXFILTERPARAM *params )
 	{
 		if ( sound->userdata[i] && ( !memcmp( sound->userdata[i], id, 4 ) || !memcmp( sound->userdata[i], revid, 4 ) ) )
 		{
-			// SDK bug: the freed chunk stays in userdata[], and the last slot keeps it.
 			gfree( sound->userdata[i] );
+			sound->userdata[i] = NULL;
 			sound->userdatasize[i] = 0;
 		}
 	}
@@ -793,8 +792,8 @@ int SIMEX_filterremoveuserdata_by_value( SSOUND *sound, SIMEXFILTERPARAM *params
 	{
 		if ( sound->userdata[i] && ( !memcmp( sound->userdata[i], value, 4 ) || !memcmp( sound->userdata[i], revvalue, 4 ) ) )
 		{
-			// SDK bug: the freed chunk stays in userdata[], and the last slot keeps it.
 			gfree( sound->userdata[i] );
+			sound->userdata[i] = NULL;
 			sound->userdatasize[i] = 0;
 		}
 	}
@@ -827,8 +826,7 @@ void SIMEXI_filterregisterremoveuserdata_by_value()
 	sfpd[0].name = "Chunk ID in any format.";
 	sfpd[0].switchname = "value";
 	sfpd[0].description = "Specified as the id of the chunk(s) to be removed.  The value entered can be of any standard format, but you must specify it clearly. (eg. 0x4F64EA6C)";
-	// SDK bug: the minimum is the unsigned 2147483648, above the maximum.
-	sfpd[0].min = -2147483648;
+	sfpd[0].min = -2147483647 - 1;
 	sfpd[0].max = 2147483647;
 	sfpd[0].type = SIMEX_PARAM_INT;
 	simexfilter[SIMEX_FILTER_REMOVEUSERDATA_BY_VAL] = SIMEX_filterremoveuserdata_by_value;
@@ -1036,9 +1034,11 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sum = -32768.0f;
 			sound->sample[0][i] = (short)sum;
 		}
-		// SDK bug: the freed channels stay in sample[], here and in the other mixes.
 		for ( i = 1; i < sound->channels; i++ )
+		{
 			gfree( sound->sample[i] );
+			sound->sample[i] = NULL;
+		}
 		sound->channels = 1;
 	}
 	else if ( !strcmp( params->string, "stereo" ) )
@@ -1061,9 +1061,13 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sound->sample[1][i] = (short)right;
 			}
 			gfree( sound->sample[2] );
+			sound->sample[2] = NULL;
 			gfree( sound->sample[3] );
+			sound->sample[3] = NULL;
 			gfree( sound->sample[4] );
+			sound->sample[4] = NULL;
 			gfree( sound->sample[5] );
+			sound->sample[5] = NULL;
 		}
 		else if ( sound->channels == 4 )
 		{
@@ -1083,7 +1087,9 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sound->sample[1][i] = (short)right;
 			}
 			gfree( sound->sample[2] );
+			sound->sample[2] = NULL;
 			gfree( sound->sample[3] );
+			sound->sample[3] = NULL;
 		}
 		else if ( sound->channels == 2 )
 		{
@@ -1125,7 +1131,9 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sound->sample[3][i] = sound->sample[4][i];
 			}
 			gfree( sound->sample[4] );
+			sound->sample[4] = NULL;
 			gfree( sound->sample[5] );
+			sound->sample[5] = NULL;
 		}
 		else if ( sound->channels == 4 )
 		{
@@ -1223,9 +1231,13 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sound->sample[1][i] = (short)right;
 			}
 			gfree( sound->sample[2] );
+			sound->sample[2] = NULL;
 			gfree( sound->sample[3] );
+			sound->sample[3] = NULL;
 			gfree( sound->sample[4] );
+			sound->sample[4] = NULL;
 			gfree( sound->sample[5] );
+			sound->sample[5] = NULL;
 		}
 		else if ( sound->channels == 4 )
 		{
@@ -1245,7 +1257,9 @@ int SIMEX_FilterRemix( SSOUND *sound, SIMEXFILTERPARAM *params )
 				sound->sample[1][i] = (short)right;
 			}
 			gfree( sound->sample[2] );
+			sound->sample[2] = NULL;
 			gfree( sound->sample[3] );
+			sound->sample[3] = NULL;
 		}
 		else if ( sound->channels == 2 )
 		{

@@ -11,8 +11,9 @@ void vagcodecdecoder( int *history2, int *history1, unsigned char *data, short *
 {
 	int filter, shift, nibble, i, upper;
 	double value;
-	// SDK bug: The predictor index is not checked against the five filter pairs.
 	filter = ( *data >> 4 ) & 15;
+	if ( filter >= 5 )
+		filter = 0;
 	shift = *data & 15;
 	data += 2;
 	upper = 0;
@@ -25,7 +26,7 @@ void vagcodecdecoder( int *history2, int *history1, unsigned char *data, short *
 		if ( nibble & 8 )
 			nibble = 0 - ( 16 - nibble );
 		upper = !upper;
-		nibble <<= 12 - shift;
+		nibble = ( nibble * 4096 ) >> shift;
 		value = (double)nibble;
 		value += (double)*history1 * simexvagcoeff[filter][0] + (double)*history2 * simexvagcoeff[filter][1];
 		if ( value > 32767.0 )

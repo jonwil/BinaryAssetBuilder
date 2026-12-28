@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-    Sets up the compilers and builds BinaryAssetBuilder for Tiberium Wars and Red Alert 3.
+    Sets up the compilers and builds BinaryAssetBuilder for the selected SAGE SDKs.
 
 .DESCRIPTION
     1. Installs what Windows lacks: .NET Framework 3.5 (which includes 2.0), the Visual C++ 2005
        runtime and Python 3.
     2. Downloads and unpacks the compilers and libraries into toolchain\ (scripts\setup-deps.py).
-    3. Builds the tools into out\TW and out\RA3 (scripts\build.py).
+    3. Builds the tools into out\<SDK> (scripts\build.py).
     4. With -PackageRelease, packs each of them into a zip file in release\.
 
 .PARAMETER Sdk
-    The tools to build: TW, RA3 or all (the default).
+    The tools to build: TW, KW, RA3, RA3EP1, TT or all (the default).
 
 .PARAMETER Assembly
     Build only these assemblies (for example BinaryAssetBuilder.AudioCompiler) and what they need.
@@ -22,11 +22,11 @@
     The folder for the downloaded archives (default: toolchain\.downloads).
 
 .PARAMETER NoRtm
-    Do not keep the first release of Visual C++ 2005. TW's native libraries are then compiled with
+    Do not keep the first release of Visual C++ 2005. The native libraries for TW and KW are then compiled with
     Service Pack 1.
 
 .PARAMETER Sp1Only
-    Compile TW's native libraries with Service Pack 1 even if the first release is there.
+    Compile the native libraries for TW and KW with Service Pack 1 even if the first release is there.
 
 .PARAMETER DebugBuild
     Compile without optimisation and keep the debug information.
@@ -47,7 +47,7 @@
     Skip TLS certificate verification when downloading (archives are still checked by SHA-256).
 
 .PARAMETER PackageRelease
-    Pack the built tools into release\BinaryAssetBuilder-TW.zip and release\BinaryAssetBuilder-RA3.zip.
+    Pack each selected SDK into release\BinaryAssetBuilder-<SDK>.zip.
 #>
 param(
     [ValidateSet('TW', 'KW', 'RA3', 'RA3EP1', 'TT', 'all')]

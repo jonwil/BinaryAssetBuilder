@@ -240,9 +240,12 @@ int writepspstream( SINSTANCE *instance, SINFO *info, int element )
 		atracg = gopen( "tmpatracstrm5464.at3" );
 		totalbytes = (unsigned int)glen( atracg );
 		maxbytes = 2036 - sound->channels * 4 - 4;
-		// SDK bug: the length is added to the rounding term, not divided by the chunk size, so the count is far too high.
-		expectedchunks = totalbytes + ( maxbytes - 1 ) / maxbytes;
+		if ( !totalbytes || maxbytes <= 0 )
+			goto closefile;
+		expectedchunks = 1 + ( totalbytes - 1 ) / maxbytes;
 		chunksamples = sound->numsamples / expectedchunks;
+		if ( !chunksamples )
+			goto closefile;
 		tempinfo->fps = (float)sound->samplerate / chunksamples;
 		tempinfo->defaultfps = 1;
 		if ( !writeheaderchunk( instance->g, tempinfo, 0, 10, versionnum ) )

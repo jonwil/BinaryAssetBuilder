@@ -3,6 +3,9 @@
 
 #include <gstream.h>
 
+// Each of the eight predictors uses two previous samples.
+enum { Coefficients = 2, Predictors = 8, FrameSamples = 14 };
+
 #define GCADPCM_TINY 1.0e-10
 
 int durbin( double *r, int order, double *k, double *a, double *pError )
@@ -60,7 +63,7 @@ int kfroma( double *a, double *k, int order )
 	int i, j;
 	int count = 0;
 	double denom;
-	double *work = (double *)galloc( ( order + 1 ) * sizeof( double ) );
+	double work[Coefficients + 1];
 	k[order] = a[order];
 	for ( i = order - 1; i > 0; --i )
 	{
@@ -69,7 +72,6 @@ int kfroma( double *a, double *k, int order )
 			denom = 1.0 - k[i + 1] * k[i + 1];
 			if ( denom == 0.0 )
 			{
-				gfree( work );
 				return 1;
 			}
 			work[j] = ( a[j] - k[i + 1] * a[i + 1 - j] ) / denom;
@@ -84,7 +86,6 @@ int kfroma( double *a, double *k, int order )
 			++count;
 		}
 	}
-	gfree( work );
 	return count;
 }
 
@@ -92,8 +93,7 @@ void rfroma( double *a, int order, double *r )
 {
 	int i, j;
 	double divisor;
-	double **aa = (double **)galloc( ( order + 1 ) * sizeof( double * ) );
-	aa[order] = (double *)galloc( ( order + 1 ) * sizeof( double ) );
+	double aa[Coefficients + 1][Coefficients + 1];
 	aa[order][0] = 1.0;
 	for ( i = 1; i <= order; ++i )
 	{
@@ -101,7 +101,6 @@ void rfroma( double *a, int order, double *r )
 	}
 	for ( i = order; i >= 1; --i )
 	{
-		aa[i - 1] = (double *)galloc( i * sizeof( double ) );
 		divisor = 1.0 - aa[i][i] * aa[i][i];
 		for ( j = 1; j <= i - 1; ++j )
 		{
@@ -117,17 +116,13 @@ void rfroma( double *a, int order, double *r )
 			r[i] += aa[i][j] * r[i - j];
 		}
 	}
-	gfree( aa[order] );
-	for ( i = order; i >= 1; --i )
-		gfree( aa[i - 1] );
-	gfree( aa );
 }
 
 double model_dist( double *a, double *b, int order )
 {
 	int i, j;
-	double *r = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	double *ra = (double *)galloc( ( order + 1 ) * sizeof( double ) );
+	double r[Coefficients + 1];
+	double ra[Coefficients + 1];
 	rfroma( b, order, r );
 	for ( i = 0; i <= order; ++i )
 	{
@@ -142,8 +137,6 @@ double model_dist( double *a, double *b, int order )
 	{
 		dist += 2.0 * r[i] * ra[i];
 	}
-	gfree( r );
-	gfree( ra );
 	return dist;
 }
 
@@ -181,7 +174,7 @@ int lud( double **matrix, int order, int *index, int *pSign )
 	int i, j, k;
 	double big, sum, dum, diagvalue, min, largest, magnitude;
 	int imax = 0;
-	double *vv = (double *)galloc( ( order + 1 ) * sizeof( double ) );
+	double vv[Coefficients + 1];
 	*pSign = 1;
 	for ( i = 1; i <= order; ++i )
 	{
@@ -196,7 +189,6 @@ int lud( double **matrix, int order, int *index, int *pSign )
 		}
 		if ( big == 0.0 )
 		{
-			gfree( vv );
 			return 1;
 		}
 		vv[i] = 1.0 / big;
@@ -242,7 +234,6 @@ int lud( double **matrix, int order, int *index, int *pSign )
 		index[j] = imax;
 		if ( matrix[j][j] == 0.0 )
 		{
-			gfree( vv );
 			return 1;
 		}
 		if ( j != order )
@@ -255,7 +246,6 @@ int lud( double **matrix, int order, int *index, int *pSign )
 		}
 	}
 
-	gfree( vv );
 	largest = 0.0;
 	min = 1.0 / GCADPCM_TINY;
 	for ( j = 1; j <= order; ++j )
@@ -329,22 +319,16 @@ void split( double **table, double *delta, int order, int count, double scale )
 void refine( double **table, int order, int count, double **data, int samples, int iterations, double threshold )
 {
 	int j;
-	double *r;
+	double r[Coefficients + 1];
 	double dist;
-	double **sums;
+	double sums[Predictors][Coefficients + 1];
 	int sampleIndex;
 	double mindist;
 	int row, repeat;
 	double residual;
-	int *uses;
+	int uses[Predictors];
 	int closest;
 
-	// SDK bug: The codebook work buffers are used without checking for allocation failure.
-	sums = (double **)galloc( count * sizeof( double * ) );
-	for ( row = 0; row < count; ++row )
-		sums[row] = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	uses = (int *)galloc( count * sizeof( int ) );
-	r = (double *)galloc( ( order + 1 ) * sizeof( double ) );
 	for ( repeat = 0; repeat < iterations; ++repeat )
 	{
 		for ( j = 0; j < count; ++j )
@@ -402,59 +386,49 @@ void refine( double **table, int order, int count, double **data, int samples, i
 			afromk( r, table[row], order );
 		}
 	}
-	gfree( uses );
-	for ( row = 0; row < count; ++row )
-		gfree( sums[row] );
-	gfree( sums );
-	gfree( r );
 }
 
 void GCADPCM_codebookgen( short *pSrc, int numSamples, short *pCodeBook )
 {
-	double **codebook, **a;
+	double predictors[Predictors][Coefficients + 1];
+	double matrix[Coefficients + 1][Coefficients + 1];
+	double *codebook[Predictors], *a[Coefficients + 1];
 	double predErr;
 	int depth, pos, block, j, order;
-	short *frame;
-	double *delta;
+	short frame[2 * FrameSamples] = { 0 };
+	double delta[Coefficients + 1];
 	int determinant;
 	double coef;
 	int samplesPerBlock;
-	double *corrVec;
+	double corrVec[Coefficients + 1];
 	double **data;
 	int numVectors, remaining;
-	int *rowMap;
+	int rowMap[Coefficients + 1];
 	double threshold;
-	double *coeffs;
+	double coeffs[Coefficients + 1];
 	int refinePasses, frameCount, stage, size, count;
 	int row;
-	short *input;
+	short input[1024 * FrameSamples];
 
 	threshold = 10.0;
-	order = 2;
+	order = Coefficients;
 	refinePasses = 2;
-	samplesPerBlock = 14;
-	frameCount = ( numSamples + samplesPerBlock - 1 ) / samplesPerBlock;
-	for ( depth = 1; ( 1 << depth ) < 8; ++depth )
+	samplesPerBlock = FrameSamples;
+	memset( pCodeBook, 0, Predictors * Coefficients * sizeof( short ) );
+	if ( numSamples <= 0 )
+		return;
+	frameCount = 1 + ( numSamples - 1 ) / samplesPerBlock;
+	for ( depth = 1; ( 1 << depth ) < Predictors; ++depth )
 	{
 	}
 
-	// SDK bug: The work buffers are numVectors without checking for allocation failure.
-	codebook = (double **)galloc( ( 1 << depth ) * sizeof( double * ) );
-	for ( row = 0; row < ( 1 << depth ); ++row )
-		codebook[row] = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	delta = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	input = (short *)galloc( 1024 * samplesPerBlock * sizeof(short) );
-	frame = (short *)galloc( 2 * samplesPerBlock * sizeof(short) );
-	for ( row = 0; row < 2 * samplesPerBlock; ++row )
-		frame[row] = 0;
-	corrVec = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	coeffs = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	a = (double **)galloc( ( order + 1 ) * sizeof( double * ) );
+	for ( row = 0; row < Predictors; ++row )
+		codebook[row] = predictors[row];
 	for ( row = 0; row <= order; ++row )
-		a[row] = (double *)galloc( ( order + 1 ) * sizeof( double ) );
-	rowMap = (int *)galloc( ( order + 1 ) * sizeof( int ) );
+		a[row] = matrix[row];
 	data = (double **)galloc( frameCount * sizeof( double * ) );
-
+	if ( !data )
+		return;
 	block = 0;
 	numVectors = 0;
 	remaining = numSamples;
@@ -496,6 +470,8 @@ void GCADPCM_codebookgen( short *pSrc, int numSamples, short *pCodeBook )
 					if ( !kfroma( corrVec, coeffs, order ) )
 					{
 						data[numVectors] = (double *)galloc( ( order + 1 ) * sizeof( double ) );
+						if ( !data[numVectors] )
+							goto cleanup;
 						data[numVectors][0] = 1.0;
 						for ( row = 1; row <= order; ++row )
 						{
@@ -522,6 +498,8 @@ void GCADPCM_codebookgen( short *pSrc, int numSamples, short *pCodeBook )
 	{
 		corrVec[j] = 0.0;
 	}
+	if ( !numVectors )
+		goto cleanup;
 	for ( row = 0; row < numVectors; ++row )
 	{
 		rfroma( data[row], order, codebook[0] );
@@ -530,7 +508,6 @@ void GCADPCM_codebookgen( short *pSrc, int numSamples, short *pCodeBook )
 			corrVec[j] += codebook[0][j];
 		}
 	}
-	// SDK bug: silent input can leave no predictors to average.
 	for ( j = 1; j <= order; ++j )
 	{
 		corrVec[j] /= numVectors;
@@ -592,21 +569,10 @@ void GCADPCM_codebookgen( short *pSrc, int numSamples, short *pCodeBook )
 		}
 	}
 
-	for ( row = 0; row < ( 1 << depth ); ++row )
-		gfree( codebook[row] );
+cleanup:
 	for ( row = 0; row < numVectors; ++row )
 		gfree( data[row] );
-	for ( row = 0; row <= order; ++row )
-		gfree( a[row] );
-	gfree( codebook );
 	gfree( data );
-	gfree( a );
-	gfree( input );
-	gfree( frame );
-	gfree( corrVec );
-	gfree( coeffs );
-	gfree( delta );
-	gfree( rowMap );
 }
 
 int GCADPCM_encode( short *pSrc, unsigned char *pDst, short *pCodeBook )

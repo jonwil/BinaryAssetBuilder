@@ -128,27 +128,25 @@ namespace BinaryAssetBuilder.Core
 
 		public void Add(T item)
 		{
-			if (_binList.Count == 0)
+			int bin = _size / _maxBinCapacity;
+			if (bin == _binList.Count)
 			{
 				_binList.Add(new List<T>());
 			}
-			List<T> lastBin = _binList[_binList.Count - 1];
-			if (lastBin.Capacity > 8192 && lastBin.Capacity != _maxBinCapacity)
+			List<T> items = _binList[bin];
+			if (items.Count == items.Capacity && items.Capacity > _maxBinCapacity / 2)
 			{
-				lastBin.Capacity = _maxBinCapacity;
+				items.Capacity = _maxBinCapacity;
 			}
-			if (lastBin.Count >= _maxBinCapacity)
-			{
-				lastBin = new List<T>();
-				_binList.Add(lastBin);
-			}
-			lastBin.Add(item);
+			items.Add(item);
 			_size++;
 			_version++;
 		}
 
 		public void AddRange(IEnumerable<T> collection)
 		{
+			if (collection == this)
+				collection = ToArray();
 			foreach (T item in collection)
 			{
 				Add(item);
@@ -172,32 +170,35 @@ namespace BinaryAssetBuilder.Core
 
 		public int BinarySearch(int index, int count, T item, IComparer<T> comparer)
 		{
-			if (index != 0)
+			CheckRange(index, count);
+			if (comparer == null)
+				comparer = Comparer<T>.Default;
+			int low = index;
+			int high = index + count - 1;
+			while (low <= high)
 			{
-				throw new Exception("Sorry, List2.BinarySearch() does not support starting from a non-zero index");
+				int middle = low + (high - low) / 2;
+				int order = comparer.Compare(this[middle], item);
+				if (order == 0)
+					return middle;
+				if (order < 0)
+					low = middle + 1;
+				else
+					high = middle - 1;
 			}
-			int binIndex = 0;
-			int result = -1;
-			foreach (List<T> bin in _binList)
-			{
-				result = bin.BinarySearch(item, comparer);
-				if (result < 0)
-				{
-					binIndex++;
-					continue;
-				}
-				break;
-			}
-			if (result >= 0)
-			{
-				return binIndex * _maxBinCapacity + result;
-			}
-			throw new Exception("Sorry, List2.BinarySearch() was unable to find the input item, and the return value in this case does not properly follow the List.BinarySearch() contract at this time.");
+			return ~low;
+		}
+
+		private void CheckRange(int index, int count)
+		{
+			if (index < 0 || count < 0 || index > Count - count)
+				throw new ArgumentOutOfRangeException();
 		}
 
 		public void Clear()
 		{
-			_binList.Clear();
+			foreach (List<T> bin in _binList)
+				bin.Clear();
 			_size = 0;
 			_version++;
 		}
@@ -217,14 +218,11 @@ namespace BinaryAssetBuilder.Core
 		public IList<TOutput> ConvertAll<TOutput>(Converter<T, TOutput> converter)
 		{
 			List2<TOutput> converted = new List2<TOutput>();
-			int index = 0;
 			foreach (List<T> bin in _binList)
 			{
 				foreach (T item in bin)
 				{
-					// SDK bug: the new list is empty, so setting its first item throws; nothing is added.
-					converted[index] = converter(item);
-					index++;
+					converted.Add(converter(item));
 				}
 			}
 			return converted;
@@ -242,6 +240,7 @@ namespace BinaryAssetBuilder.Core
 
 		public void CopyTo(int index, T[] array, int arrayIndex, int count)
 		{
+			CheckRange(index, count);
 			for (int i = 0; i < count; i++)
 			{
 				array[arrayIndex + i] = this[index + i];
@@ -359,6 +358,7 @@ namespace BinaryAssetBuilder.Core
 
 		public IList<T> GetRange(int index, int count)
 		{
+			CheckRange(index, count);
 			List2<T> range = new List2<T>();
 			for (int i = 0; i < count; i++)
 			{
@@ -379,9 +379,10 @@ namespace BinaryAssetBuilder.Core
 
 		public int IndexOf(T item, int index, int count)
 		{
+			CheckRange(index, count);
 			for (int i = 0; i < count; i++)
 			{
-				if (this[i + index].Equals(item))
+				if (EqualityComparer<T>.Default.Equals(this[i + index], item))
 				{
 					return i + index;
 				}
@@ -391,6 +392,10 @@ namespace BinaryAssetBuilder.Core
 
 		public void Insert(int index, T item)
 		{
+			if (index < 0 || index > Count)
+			{
+				throw new ArgumentOutOfRangeException("index");
+			}
 			if (index == Count)
 			{
 				Add(item);
@@ -406,6 +411,8 @@ namespace BinaryAssetBuilder.Core
 
 		public void InsertRange(int index, IEnumerable<T> collection)
 		{
+			if (collection == this)
+				collection = ToArray();
 			foreach (T item in collection)
 			{
 				Insert(index, item);
@@ -415,7 +422,7 @@ namespace BinaryAssetBuilder.Core
 
 		private static bool IsCompatibleObject(object value)
 		{
-			if (!(value is T) && (value != null || typeof(T).IsValueType))
+			if (!(value is T) && (value != null || (object)default(T) != null))
 			{
 				return false;
 			}
@@ -436,7 +443,7 @@ namespace BinaryAssetBuilder.Core
 		{
 			for (int i = index; i > index - count; i--)
 			{
-				if (this[i].Equals(item))
+				if (EqualityComparer<T>.Default.Equals(this[i], item))
 				{
 					return i;
 				}
@@ -462,8 +469,8 @@ namespace BinaryAssetBuilder.Core
 			{
 				if (match(this[i]))
 				{
-					// SDK bug: i still moves on, so the item that took the removed one's place is not tested.
 					RemoveAt(i);
+					i--;
 					removed++;
 				}
 			}
@@ -476,20 +483,13 @@ namespace BinaryAssetBuilder.Core
 			int binIndex = index - bin * _maxBinCapacity;
 			List<T> items = _binList[bin];
 			items.RemoveAt(binIndex);
-			if (bin != _binList.Count - 1)
+			int lastBin = (_size - 1) / _maxBinCapacity;
+			while (bin < lastBin)
 			{
-				for (bin++; bin < _binList.Count; bin++)
-				{
-					List<T> nextItems = _binList[bin];
-					T first = nextItems[0];
-					items.Add(first);
-					nextItems.RemoveAt(0);
-					items = nextItems;
-				}
-			}
-			if (_binList[_binList.Count - 1].Count == 0)
-			{
-				_binList.RemoveAt(_binList.Count - 1);
+				List<T> nextItems = _binList[++bin];
+				items.Add(nextItems[0]);
+				nextItems.RemoveAt(0);
+				items = nextItems;
 			}
 			_size--;
 			_version++;
@@ -497,30 +497,24 @@ namespace BinaryAssetBuilder.Core
 
 		public void RemoveRange(int index, int count)
 		{
+			CheckRange(index, count);
 			for (int i = 0; i < count; i++)
 			{
-				// SDK bug: the items move down after each removal, so every second item goes, some past the range.
-				RemoveAt(i + index);
+				RemoveAt(index);
 			}
 		}
 
 		public void Reverse()
 		{
-			// SDK bug: a part-filled last bin comes first, so the items are no longer where the indexer looks.
-			foreach (List<T> bin in _binList)
-			{
-				bin.Reverse();
-			}
-			_binList.Reverse();
-			_version++;
+			Reverse(0, Count);
 		}
 
 		public void Reverse(int index, int count)
 		{
+			CheckRange(index, count);
 			for (int i = 0; i < count / 2; i++)
 			{
-				// SDK bug: the mirror of i is one past the range's end.
-				Swap(i + index, index + count - i);
+				Swap(i + index, index + count - i - 1);
 			}
 			_version++;
 		}
@@ -549,9 +543,14 @@ namespace BinaryAssetBuilder.Core
 
 		public void Sort(int index, int count, IComparer<T> comparer)
 		{
+			CheckRange(index, count);
 			if (index != 0 || count != Count)
 			{
-				throw new Exception("Sorry, List2 does not support partial sorting");
+				List2<T> range = (List2<T>)GetRange(index, count);
+				range.Sort(comparer);
+				for (int i = 0; i < count; ++i)
+					this[index + i] = range[i];
+				return;
 			}
 			if (comparer == null)
 			{
@@ -562,6 +561,7 @@ namespace BinaryAssetBuilder.Core
 				bin.Sort(comparer);
 			}
 			List2<T> sorted = new List2<T>();
+			sorted.Capacity = Capacity;
 			int[] runningIndicies = new int[_binList.Count];
 			for (int i = 0; i < Count; i++)
 			{
@@ -585,8 +585,7 @@ namespace BinaryAssetBuilder.Core
 					continue;
 				}
 				T item = _binList[i][runningIndicies[i]];
-				// SDK bug: an item of a value type is never null, so default(T) is the first one compared.
-				if (smallestItem == null)
+				if (smallestBin == -1)
 				{
 					smallestItem = item;
 					smallestBin = i;
@@ -675,6 +674,8 @@ namespace BinaryAssetBuilder.Core
 
 		public void TrimExcess()
 		{
+			if (_size < Capacity * 0.9)
+				Capacity = _size;
 		}
 
 		public bool TrueForAll(Predicate<T> match)
@@ -701,10 +702,23 @@ namespace BinaryAssetBuilder.Core
 		{
 			get
 			{
-				return (_binList.Count - 1) * _maxBinCapacity + _binList[_binList.Count - 1].Capacity;
+				return _binList.Count == 0 ? 0 : (_binList.Count - 1) * _maxBinCapacity + _binList[_binList.Count - 1].Capacity;
 			}
 			set
 			{
+				if (value < _size)
+					throw new ArgumentOutOfRangeException("value");
+				int bins = value == 0 ? 0 : 1 + (value - 1) / _maxBinCapacity;
+				if (bins < _binList.Count)
+					_binList.RemoveRange(bins, _binList.Count - bins);
+				for (int i = 0; i < bins; ++i)
+				{
+					int capacity = Math.Min(value - i * _maxBinCapacity, _maxBinCapacity);
+					if (i < _binList.Count)
+						_binList[i].Capacity = capacity;
+					else
+						_binList.Add(new List<T>(capacity));
+				}
 			}
 		}
 

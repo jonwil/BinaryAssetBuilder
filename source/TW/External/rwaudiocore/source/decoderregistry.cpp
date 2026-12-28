@@ -60,6 +60,8 @@ DecoderRegistry::DecoderHandle DecoderRegistry::RegisterDecoder( DecoderDesc *pD
 
 Decoder *DecoderRegistry::DecoderFactory( DecoderHandle handle, unsigned int numChannels, unsigned int maxRequests, System *pSystem )
 {
+	if ( !handle || !pSystem || !numChannels || !maxRequests || maxRequests > 255 )
+		return 0;
 	DecoderDesc *pDescriptor = ( DecoderDesc * )handle;
 	unsigned int decoderAlignment;
 	unsigned int decoderInstanceSize = pDescriptor->pGetSize( numChannels, &decoderAlignment );

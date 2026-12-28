@@ -138,9 +138,9 @@ int CGCADPCMDec::Decode( short *dest[], int samples )
 		return 0;
 	if ( mIgnoreSamples > 0 )
 	{
-		// SDK bug: decodega reduces mIgnoreSamples when skipping more than one block.
-		decodega( mIgnoreSamples );
-		mRemainingSamples -= mIgnoreSamples;
+		int skip = mIgnoreSamples < mRemainingSamples ? mIgnoreSamples : mRemainingSamples;
+		decodega( skip );
+		mRemainingSamples -= skip;
 		mIgnoreSamples = 0;
 	}
 	if ( !mRemainingSamples )

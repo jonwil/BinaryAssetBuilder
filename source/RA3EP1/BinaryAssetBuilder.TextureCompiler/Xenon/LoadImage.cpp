@@ -188,11 +188,10 @@ HRESULT RGBE_ReadPixels( const BYTE *pInData, D3DXCOLOR *pOutColors, DWORD dwWid
 		for ( DWORD x = 0; x < dwWidth; x++ )
 		{
 			RGBE8 rgbe;
-			// SDK bug: i is 4 after the loop above, not the pixel's x.
-			rgbe.r = pScanlineBuffer[i + 0 * dwWidth];
-			rgbe.g = pScanlineBuffer[i + 1 * dwWidth];
-			rgbe.b = pScanlineBuffer[i + 2 * dwWidth];
-			rgbe.e = pScanlineBuffer[i + 3 * dwWidth];
+			rgbe.r = pScanlineBuffer[x + 0 * dwWidth];
+			rgbe.g = pScanlineBuffer[x + 1 * dwWidth];
+			rgbe.b = pScanlineBuffer[x + 2 * dwWidth];
+			rgbe.e = pScanlineBuffer[x + 3 * dwWidth];
 			ConvertRGBEPixel( pOutColors++, &rgbe );
 		}
 	}
@@ -218,11 +217,12 @@ HRESULT CImage::LoadRAD( const VOID *pvData, DWORD cbData )
 	m_Width   = (DWORD)width;
 	m_Height  = (DWORD)height;
 
-	m_pData = (BYTE *)new FLOAT[m_Height * m_Pitch];
+	m_pData = new BYTE[m_Height * m_Pitch];
 
 	if ( FAILED( RGBE_ReadPixels( (BYTE *)pvData, (D3DXCOLOR *)m_pData, width, height ) ) )
 	{
-		delete m_pData;
+		delete[] m_pData;
+		m_pData = NULL;
 		return E_FAIL;
 	}
 
@@ -291,7 +291,10 @@ HRESULT CImage::Resize( DWORD dwNewWidth, DWORD dwNewHeight, DWORD dwFilter, DWO
 	if ( FAILED( hr = Blt.Blt( pNewData, dwNewWidth, dwNewHeight,
 	                           m_pData, m_Width, m_Height,
 	                           dwColorKey, dwFilter ) ) )
+	{
+		delete[] pNewData;
 		return hr;
+	}
 
 	if ( m_pData )
 		delete[] m_pData;
@@ -313,8 +316,10 @@ HRESULT CImage::Clone( CImage **ppClonedImage )
 	if ( FAILED( Blt.Blt( pNewData, m_Width, m_Height,
 	                      m_pData, m_Width, m_Height,
 	                      0x00000000, IMG_FILTER_NONE ) ) )
-		// SDK bug: pNewData is lost when the blit fails.
+		{
+		delete[] pNewData;
 		return E_FAIL;
+	}
 
 	CImage *pClonedImage = new CImage();
 	pClonedImage->m_Width    = m_Width;

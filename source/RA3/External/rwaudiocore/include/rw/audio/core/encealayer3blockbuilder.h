@@ -36,6 +36,7 @@ public:
 	void Feed(float* pSampleData0, float* pSampleData1, int numSamples);
 	void Flush();
 	bool IsBlockAvailable();
+	bool HasFailed() const { return failed; }
 	void GetNextBlockInfo(int* pNumSamples, int* pNumBytes);
 	void WriteNextBlock(void* pDst);
 
@@ -83,6 +84,7 @@ private:
 	int residualsamples;
 	bool iscrossfadeready;
 	bool isflushed;
+	bool failed;
 };
 
 }

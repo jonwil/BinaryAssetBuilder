@@ -109,8 +109,7 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 	float *fp;
 	int numvalues;
 
-	// SDK bug: the element and allocation failure exits still return success.
-	result = 1;
+	result = 0;
 	if ( element )
 	{
 		SIMEXI_setlasterr( "TBD files can only contain element 0." );
@@ -120,17 +119,21 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 	gseek( instance->g, 0 );
 	if ( SIMEXI_allocatecompstate( compressionstate, SIMEX_MAXCHANNELS ) < 0 )
 		goto exit;
-	// SDK bug: the two early returns leave the compression states allocated.
 	if ( !source->numsamples )
-		return 1;
+	{
+		result = 1;
+		goto exit;
+	}
 	if ( source->samplerep < 0 || source->samplerep >= SIMEX_NUMSAMPLEREPS )
 	{
 		SIMEXI_setlasterr( "Unsupported samplerep in export samples." );
-		return 0;
+		goto exit;
 	}
 
 	samplescount = source->numsamples;
 	samplesperblock = source->irfsamplesperblock;
+	if ( samplesperblock <= 0 )
+		goto exit;
 	percentcutoff = source->irfpercentfreqcut;
 	channelnum = source->channels;
 	log2size = 0;
@@ -173,10 +176,15 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 	}
 
 	buffer = (float *)galloc( bytesize );
+	if ( !buffer )
+		goto exit;
 	err = SIMEX::FFT_InitReal( &fftplan, log2size );
-	// SDK bug: the export continues even if the FFT could not be created.
 	if ( err < 0 )
+	{
+		gfree( buffer );
 		SIMEXI_setlasterr( "Failed to create FFT instance." );
+		goto exit;
+	}
 	ss.g = instance->g;
 	ss.p = NULL;
 	for ( int block = 0; block < numfftblocks; ++block )
@@ -195,7 +203,7 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 			float scale;
 			short coeff;
 			float magnitude;
-			short scaleinfo[8];
+			short scaleinfo[8] = { 0 };
 			short intscale;
 			float maxvalue;
 			short *out;
@@ -243,7 +251,6 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 			fracbits = 15 - intbits;
 			scale = pow( 2.0f, fracbits ) - 1.0f;
 			intscale = (short)scale;
-			// SDK bug: the remaining seven words of the block header are uninitialised.
 			ENDIAN::ToBig( scaleinfo[0], intscale );
 			SIMEXI_streamwrite( &ss, scaleinfo, sizeof( scaleinfo ) );
 			fp = buffer;
@@ -262,6 +269,7 @@ int ExportWriteImpResponse( SINSTANCE *instance, SINFO *info, int element )
 		SIMEX::FFT_Free( &fftplan );
 	if ( buffer )
 		gfree( buffer );
+	result = 1;
 exit:
 	SIMEXI_freecompstate( compressionstate, SIMEX_MAXCHANNELS );
 	return result;
@@ -269,7 +277,7 @@ exit:
 
 static int WriteHeaderImpResponse( SSOUND *sound, GSTREAM *g, int numbins, int numcoefficients )
 {
-	int header[12];
+	int header[12] = { 0 };
 
 	gputm( header, 'irf1', 4 );
 	gputm( &header[1], 1, 4 );
@@ -280,7 +288,6 @@ static int WriteHeaderImpResponse( SSOUND *sound, GSTREAM *g, int numbins, int n
 	gputm( &header[6], numbins, 4 );
 	gputm( &header[7], numcoefficients, 4 );
 	gputm( &header[8], 1, 4 );
-	// SDK bug: the last three words of the header are uninitialised.
 	if ( !gwrite( g, header, sizeof( header ) ) )
 	{
 		SIMEXI_setlasterr( "Error writing ImpResponse header." );

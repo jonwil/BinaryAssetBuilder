@@ -53,12 +53,19 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	{
 		m_allocator = new CoreAllocatorWrapper();
 		m_sndSystem = rw::audio::core::System::CreateInstance( m_allocator, 131072 );
+		if ( !m_sndSystem )
+		{
+			delete m_allocator;
+			m_allocator = NULL;
+			throw gcnew System::OutOfMemoryException();
+		}
 		AudioPhysicalRendererInternal::SNDAutoLock lock( m_sndSystem );
 		rw::audio::core::EncoderRegistry *encoderRegistry = m_sndSystem->GetEncoderRegistry();
 		encoderRegistry->RegisterAllEncoders();
 		rw::audio::core::DecoderRegistry *decoderRegistry = m_sndSystem->GetDecoderRegistry();
 		decoderRegistry->RegisterAllDecoders();
-		encoderRegistry->RegisterEncoder(rw::audio::core::EaLayer32PcmEnc::GetEncoderDesc());					
+		encoderRegistry->RegisterEncoder( rw::audio::core::EaLayer32PcmEnc::GetEncoderDesc() );
+		encoderRegistry->RegisterEncoder( rw::audio::core::EaLayer32SpikeEnc::GetEncoderDesc() );
 	}
 }
 
@@ -200,7 +207,10 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		{
 			information->ProcessingHash = 0x20B10004 ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
 		}
-		// SDK bug: the PlayStation 3 gets no processing hash.
+		else if ( m_Platform == TargetPlatform::PlayStation3 )
+		{
+			information->ProcessingHash = 0x20B00004 ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
+		}
 		information->HasCustomData = true;
 		information->TypeHash = SageBinaryData::AudioFileMP3Passthrough::TypeHash;
 		information->TypeName = gcnew String( SageBinaryData::AudioFileMP3Passthrough::TypeName );

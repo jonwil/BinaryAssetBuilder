@@ -286,10 +286,10 @@ bool System::IsLocked()
 
 bool System::IsCommandComplete( CommandTimeStamp timeStamp )
 {
-	// SDK bug: the command time stamp is read under a mutex of its own, which keeps out nothing.
-	EA::Thread::Mutex commandMutex;
-	EA::Thread::AutoMutex autoMutex( commandMutex );
-	return mCommandTimeStamp > timeStamp;
+	Lock();
+	bool complete = mCommandTimeStamp > timeStamp;
+	Unlock();
+	return complete;
 }
 
 void System::UpdateExpellingVoices()

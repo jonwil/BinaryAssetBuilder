@@ -70,13 +70,12 @@ int inforaw( SINSTANCE *instance, SINFO **info, int element )
 		SIMEXI_setlasterr( "An attempt to get info from an element other than 0 was made." );
 		return 0;
 	}
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	if ( !*info )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( *info );
 	return 1;
 }
 

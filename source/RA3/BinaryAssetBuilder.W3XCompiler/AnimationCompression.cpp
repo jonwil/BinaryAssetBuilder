@@ -166,8 +166,7 @@ static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
 			delta *= (float)( anim[1].m_Frame - anim[0].m_Frame );
 			for ( unsigned int i = 0; i < anim[0].m_Values.size(); i++ )
 			{
-				// SDK bug: the second frame is compared with itself, not with the first.
-				float diff = anim[1].m_Values[i] - anim[1].m_Values[i];
+				float diff = anim[1].m_Values[i] - anim[0].m_Values[i];
 				if ( fabs( diff ) > delta )
 					return -1;
 			}
@@ -192,8 +191,7 @@ static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
 		float maxError = 0.0f;
 		for ( unsigned int j = 0; j < prev.m_Values.size(); j++ )
 		{
-			// SDK bug: the interpolated value is compared with the next frame's, not with the one it replaces.
-			float error = prev.m_Values[j] + alpha * ( next.m_Values[j] - prev.m_Values[j] ) - next.m_Values[j];
+			float error = prev.m_Values[j] + alpha * ( next.m_Values[j] - prev.m_Values[j] ) - cur.m_Values[j];
 			float absError = fabs( error );
 			if ( absError > maxError )
 				maxError = absError;

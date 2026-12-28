@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "FastHash.h"
 #include <EASTL/algorithm.h>
 #include <EASTL/set.h>
@@ -73,11 +75,10 @@ struct NullState
 namespace Utils
 {
 
-unsigned int Tokenize( std::auto_ptr<char> &buffer, const char *text )
+unsigned int Tokenize( std::vector<char> &buffer, const char *text )
 {
-	// SDK bug: the auto_ptr frees the array with delete, not delete[].
-	buffer.reset( new char[strlen( text ) + 1] );
-	char *dest = buffer.get();
+	buffer.resize( strlen( text ) + 1 );
+	char *dest = &buffer[0];
 	unsigned int count = 0;
 	while ( *text )
 	{
@@ -204,13 +205,13 @@ void Marshal( INode *node, Relo::List<T> &destList, Relo::Tracker &tracker )
 template <class T>
 void Marshal( const char *text, Relo::List<T> &target, Relo::Tracker &tracker )
 {
-	std::auto_ptr<char> buffer;
+	std::vector<char> buffer;
 	unsigned int count = Utils::Tokenize( buffer, text );
 	if ( !count )
 		return;
 	target.m_count = count;
 	tracker.Push( &target.m_items, count );
-	const char *token = buffer.get();
+	const char *token = &buffer[0];
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		Marshal( token, target.m_items[i], tracker );

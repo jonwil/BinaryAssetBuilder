@@ -39,8 +39,7 @@ int CEALayer3DecS16::Decode( short *dest[], int samples )
 		{
 			for ( int ch = 0; ch < mDecF.GetNumChannels(); ++ch )
 			{
-				// SDK bug: A short decode still converts the full requested block.
-				for ( int i = 0; i < count; ++i )
+				for ( int i = 0; i < decoded; ++i )
 				{
 					if ( src[ch][i] > 32767.0f )
 						dst[ch][i] = 32767;
@@ -49,11 +48,15 @@ int CEALayer3DecS16::Decode( short *dest[], int samples )
 					else
 						dst[ch][i] = (short)rw::audio::core::FToI::Fast( src[ch][i] );
 				}
-				dst[ch] += count;
+				dst[ch] += decoded;
 			}
 		}
-		samples -= count;
+		if ( decoded < 0 )
+			return decoded;
 		total += decoded;
+		if ( decoded < count )
+			break;
+		samples -= decoded;
 	}
 	return total;
 }

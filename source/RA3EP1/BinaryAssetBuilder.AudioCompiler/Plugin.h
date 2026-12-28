@@ -1,4 +1,5 @@
 #pragma once
+#include "../../AnsiString.h"
 
 #include <float.h>
 
@@ -240,8 +241,7 @@ public:
 			runtimeTracker.Push( (char **)&runtime->m_MapData, runtime->m_MapDataSize );
 			if ( fread( runtime->m_MapData, 1, runtime->m_MapDataSize, mapFile ) != runtime->m_MapDataSize )
 			{
-				// SDK bug: the warning names ProcessMusicMapInstance.
-				m_Tracer->TraceWarning( "ProcessMusicMapInstance encountered a problem while reading Map data file: {0}", file );
+				m_Tracer->TraceWarning( "ProcessPathMusicMapInstance encountered a problem while reading Map data file: {0}", file );
 			}
 			fclose( mapFile );
 		}
@@ -316,8 +316,7 @@ public:
 		if ( !File::Exists( file ) )
 		{
 			m_Tracer->TraceWarning( "ProcessPathMusicTrackInstance could not find the Track Data file: {0}.  Creating an empty dummy file for CDATA.", file );
-			// SDK bug: the stream File::Create opens is left open.
-			File::Create( declaration->CustomDataPath );
+			File::Create( declaration->CustomDataPath )->Close();
 		}
 		else
 		{
@@ -329,10 +328,11 @@ public:
 
 		int handle = 0;
 		String ^headerFile = declaration->XmlNode->Attributes["PathfinderTrackHeader"]->Value;
-		// SDK bug: the two names are never freed.
-		const char *headerFileName = (const char *)Marshal::StringToHGlobalAnsi( headerFile ).ToPointer();
+		AnsiString headerFileNameText( headerFile );
+		const char *headerFileName = headerFileNameText.Get();
 		String ^id = declaration->XmlNode->Attributes["id"]->Value;
-		const char *name = (const char *)Marshal::StringToHGlobalAnsi( id ).ToPointer();
+		AnsiString nameText( id );
+		const char *name = nameText.Get();
 		std::fstream headerStream( headerFileName, std::ios_base::in );
 		if ( !headerStream.good() )
 		{
@@ -352,8 +352,7 @@ public:
 		}
 		if ( !handle )
 		{
-			// SDK bug: the warning names ProcessPathMusicEventInstance.
-			m_Tracer->TraceWarning( "ProcessPathMusicEventInstance could not find a handle for track: {0} in the header file: {1}", id, headerFile );
+			m_Tracer->TraceWarning( "ProcessPathMusicTrackInstance could not find a handle for track: {0} in the header file: {1}", id, headerFile );
 		}
 
 		track->m_Handle = handle;
@@ -467,8 +466,7 @@ public:
 					compression = 31;
 					break;
 				default:
-					// SDK bug: the setting's address is reported, not the setting.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad 360 audio compression type of {0}", (int)audioFile->m_XenonCompression );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad 360 audio compression type of {0}", (int)*audioFile->m_XenonCompression );
 				}
 			}
 			break;
@@ -501,8 +499,7 @@ public:
 					compression = 31;
 					break;
 				default:
-					// SDK bug: the setting's address is reported, not the setting.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PC audio compression type of {0}", (int)audioFile->m_PCCompression );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PC audio compression type of {0}", (int)*audioFile->m_PCCompression );
 				}
 			}
 			break;
@@ -525,8 +522,7 @@ public:
 					compression = 31;
 					break;
 				default:
-					// SDK bug: the setting's address is reported, not the setting.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PS3 audio compression type of {0}", (int)audioFile->m_PS3Compression );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: xml compiler returned bad PS3 audio compression type of {0}", (int)*audioFile->m_PS3Compression );
 				}
 			}
 			break;
@@ -573,8 +569,9 @@ public:
 			return nullptr;
 		}
 
-		// SDK bug: the file name is not freed when the file is refused.
 		int format = SIMEX_id( fileName, 0 );
+		if ( format != 1 && format != 0 )
+			Marshal::FreeHGlobal( filePointer );
 		if ( format < 0 )
 		{
 			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. (Error: {1})", file, GetLastSIMEXError() );
@@ -607,8 +604,7 @@ public:
 		{
 			Marshal::FreeHGlobal( tempFilePointer );
 			tempFilePointer = IntPtr::Zero;
-			// SDK bug: the cleared pointer to the file name is reported, not the name.
-			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error preparing audio output file \"{0}\" (SIMEX_create(): {1}).", tempFilePointer, GetLastSIMEXError() );
+			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error preparing audio output file \"{0}\" (SIMEX_create(): {1}).", tempFile, GetLastSIMEXError() );
 		}
 		Marshal::FreeHGlobal( tempFilePointer );
 		tempFilePointer = IntPtr::Zero;
@@ -681,12 +677,12 @@ public:
 						}
 						params[j].data = NULL;
 					}
-					if ( SIMEX_filterssound( info->sound[0], SIMEX_FILTER_RESAMPLE, params ) <= 0 )
+					int result = SIMEX_filterssound( info->sound[0], SIMEX_FILTER_RESAMPLE, params );
+					delete[] params;
+					if ( result <= 0 )
 					{
 						throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error resampling sound {0} to {1} Hz. (SIMEX_filterssound(): {2}).", declaration, sampleRate, GetLastSIMEXError() );
 					}
-					// SDK bug: the array is freed with delete, not delete[].
-					delete params;
 
 					if ( sampleRate != info->sound[0]->samplerate )
 					{
@@ -707,8 +703,7 @@ public:
 
 				if ( !SIMEX_write( output, info, i ) )
 				{
-					// SDK bug: the cleared pointer to the file name is reported, not the name.
-					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error writing element {0} of \"{1}\" (SIMEX_write(): {2}).", i, tempFilePointer, GetLastSIMEXError() );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error writing element {0} of \"{1}\" (SIMEX_write(): {2}).", i, tempFile, GetLastSIMEXError() );
 				}
 			}
 		}

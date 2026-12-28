@@ -417,8 +417,7 @@ namespace BinaryAssetBuilder.Core
 
 		public static bool IsPrefix(string prefix, string path)
 		{
-			// SDK bug: this asks whether path is a file spec, not whether prefix begins it.
-			return Shlwapi.PathIsFileSpec(path);
+			return Shlwapi.PathIsPrefix(prefix, path);
 		}
 
 		public static bool IsRelative(string path)

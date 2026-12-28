@@ -14,7 +14,14 @@ ref class Manifest;
 public ref class Asset
 {
 private:
-	const AssetStream::AssetEntry *m_AssetEntry;
+	// Assets can outlive the manifest buffer after a reload.
+	unsigned int m_TypeId;
+	unsigned int m_InstanceId;
+	unsigned int m_TypeHash;
+	unsigned int m_InstanceHash;
+	unsigned int m_ImportsDataSize;
+	unsigned int m_InstanceDataSize;
+	unsigned int m_RelocationDataSize;
 	array<ReferenceHandle ^> ^m_ExternalReferences;
 	array<System::String ^> ^m_Id;
 	bool m_HasErrors;

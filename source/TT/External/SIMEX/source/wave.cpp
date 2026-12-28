@@ -70,14 +70,19 @@ __int64 findchunk( Simex::FileHandle *g, const char *id, int *count )
 	while ( currentpos < filelength )
 	{
 		nread = Simex::FileHandle::Read( g, chunk, 8 );
-		if ( nread < 8 )
+		if ( nread != 8 )
 			goto notfound;
 		if ( strncmp( (const char *)chunk, id, 4 ) )
 		{
 			if ( !strncmp( (const char *)chunk, "RIFF", 4 ) )
 				currentpos += 12;
 			else
-				currentpos += Simex::FileHandle::GetI( &chunk[4], 4 ) + 8;
+			{
+				unsigned int size = Simex::FileHandle::GetI( &chunk[4], 4 );
+				if ( (__int64)size + 8 > filelength - currentpos )
+					goto notfound;
+				currentpos += size + ( size & 1 ) + 8;
+			}
 			Simex::FileHandle::Seek( g, currentpos );
 		}
 		else if ( !strncmp( (const char *)chunk, "data", 4 ) && Simex::FileHandle::GetI( &chunk[4], 4 ) <= 0 )
@@ -129,19 +134,26 @@ int iswave( const char *filename, __int64 offset, Simex::FileHandle *g )
 	unsigned char riff[12];
 	unsigned char fmtchunk[24];
 
-	if ( Simex::FileHandle::Read( g, riff, 12 ) && !strncmp( (const char *)riff, "RIFF", 4 ) && !strncmp( (const char *)&riff[8], "WAVE", 4 ) )
+	if ( Simex::FileHandle::Read( g, riff, 12 ) == 12 && !strncmp( (const char *)riff, "RIFF", 4 ) && !strncmp( (const char *)&riff[8], "WAVE", 4 ) )
 	{
-		while ( Simex::FileHandle::Read( g, chunkheader, 8 ) )
+		while ( Simex::FileHandle::Read( g, chunkheader, 8 ) == 8 )
 		{
 			if ( strncmp( (const char *)chunkheader, "fmt ", 4 ) )
-				Simex::FileHandle::Seek( g, Simex::FileHandle::Tell( g ) + Simex::FileHandle::GetI( &chunkheader[4], 4 ) );
+			{
+				unsigned int size = Simex::FileHandle::GetI( &chunkheader[4], 4 );
+				__int64 next = Simex::FileHandle::Tell( g ) + size + ( size & 1 );
+				if ( next > Simex::FileHandle::Len( g ) )
+					break;
+				Simex::FileHandle::Seek( g, next );
+			}
 			else
 			{
 				Simex::FileHandle::Seek( g, Simex::FileHandle::Tell( g ) - 8 );
 				break;
 			}
 		}
-		if ( Simex::FileHandle::Read( g, fmtchunk, 24 ) && ( Simex::FileHandle::GetI( &fmtchunk[8], 2 ) == 1 || Simex::FileHandle::GetI( &fmtchunk[8], 2 ) == 0xfffe ) )
+		if ( Simex::FileHandle::Read( g, fmtchunk, 24 ) == 24 && !memcmp( fmtchunk, "fmt ", 4 ) &&
+			 Simex::FileHandle::GetI( &fmtchunk[4], 4 ) >= 16 && ( Simex::FileHandle::GetI( &fmtchunk[8], 2 ) == 1 || Simex::FileHandle::GetI( &fmtchunk[8], 2 ) == 0xfffe ) )
 		{
 			return 100;
 		}
@@ -169,15 +181,22 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		return 0;
 	}
 	Simex::FileHandle::Seek( instance->g, 0 );
-	if ( !Simex::FileHandle::Read( instance->g, riff, 12 ) )
+	if ( Simex::FileHandle::Read( instance->g, riff, 12 ) != 12 ||
+		 memcmp( riff, "RIFF", 4 ) || memcmp( &riff[8], "WAVE", 4 ) )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
 		return 0;
 	}
-	while ( Simex::FileHandle::Read( instance->g, subchunk, 8 ) )
+	while ( Simex::FileHandle::Read( instance->g, subchunk, 8 ) == 8 )
 	{
 		if ( strncmp( (const char *)subchunk, "fmt ", 4 ) )
-			Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + Simex::FileHandle::GetI( &subchunk[4], 4 ) );
+		{
+			unsigned int size = Simex::FileHandle::GetI( &subchunk[4], 4 );
+			__int64 next = Simex::FileHandle::Tell( instance->g ) + size + ( size & 1 );
+			if ( next > Simex::FileHandle::Len( instance->g ) )
+				break;
+			Simex::FileHandle::Seek( instance->g, next );
+		}
 		else
 		{
 			Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) - 8 );
@@ -185,7 +204,8 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		}
 	}
 	fmtchunkpos = Simex::FileHandle::Tell( instance->g );
-	if ( !Simex::FileHandle::Read( instance->g, wfmt, 24 ) )
+	if ( Simex::FileHandle::Read( instance->g, wfmt, 24 ) != 24 ||
+		 memcmp( wfmt, "fmt ", 4 ) || Simex::FileHandle::GetI( &wfmt[4], 4 ) < 16 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
 		return 0;
@@ -195,7 +215,7 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		if ( Simex::FileHandle::GetI( &wfmt[8], 2 ) == 0xfffe )
 		{
 			Simex::FileHandle::Seek( instance->g, fmtchunkpos );
-			if ( !Simex::FileHandle::Read( instance->g, wfmt, 48 ) )
+			if ( Simex::FileHandle::GetI( &wfmt[4], 4 ) < 40 || Simex::FileHandle::Read( instance->g, wfmt, 48 ) != 48 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
 				return 0;
@@ -207,32 +227,37 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 			return 0;
 		}
 	}
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	unsigned int channels = Simex::FileHandle::GetI( &wfmt[10], 2 );
+	if ( !channels || channels > SIMEX_MAXCHANNELS || !Simex::FileHandle::GetI( &wfmt[12], 4 ) )
+	{
+		SIMEXI_setlasterr( "Invalid Wave channel count or sample rate." );
+		return 0;
+	}
+	*info = SIMEXI_allocatesinfo();
 	pinfo = *info;
 	if ( !pinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( pinfo );
 	sound = pinfo->sound[0];
-	sound->channels = Simex::FileHandle::GetI( &wfmt[10], 2 );
+	sound->channels = channels;
 	numinvalid = 0;
 	chunkpos = findchunk( instance->g, "smpl", &numinvalid );
 	if ( chunkpos >= 0 )
 	{
 		Simex::FileHandle::Seek( instance->g, chunkpos );
-		if ( !Simex::FileHandle::Read( instance->g, smplchunk, 44 ) )
+		if ( Simex::FileHandle::Read( instance->g, smplchunk, 44 ) != 44 )
 		{
 			SIMEXI_setlasterr( "Couldn't read from file." );
-			return 0;
+			goto fail;
 		}
 		if ( Simex::FileHandle::GetI( &smplchunk[36], 4 ) > 0 )
 		{
-			if ( !Simex::FileHandle::Read( instance->g, rawloop, 24 ) )
+			if ( Simex::FileHandle::Read( instance->g, rawloop, 24 ) != 24 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
-				return 0;
+				goto fail;
 			}
 			sound->loopstart = Simex::FileHandle::GetI( &rawloop[8], 4 );
 			sound->loopend = Simex::FileHandle::GetI( &rawloop[12], 4 );
@@ -243,24 +268,20 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	if ( chunkpos < 0 )
 	{
 		SIMEXI_setlasterr( "Couldn't find data chunk." );
-		return 0;
+		goto fail;
 	}
 	Simex::FileHandle::Seek( instance->g, chunkpos );
-	if ( !Simex::FileHandle::Read( instance->g, subchunk, 8 ) )
+	if ( Simex::FileHandle::Read( instance->g, subchunk, 8 ) != 8 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
-		return 0;
+		goto fail;
 	}
+	if ( Simex::FileHandle::GetI( &subchunk[4], 4 ) > Simex::FileHandle::Len( instance->g ) - Simex::FileHandle::Tell( instance->g ) )
+		goto fail;
 	sound->samplerate = Simex::FileHandle::GetI( &wfmt[12], 4 );
 	sound->numsamples = Simex::FileHandle::GetI( &subchunk[4], 4 ) / sound->channels;
 	if ( Simex::FileHandle::GetI( &wfmt[22], 2 ) == 8 )
 		sound->samplerep = SIMEX_U8_INT;
-	else if ( Simex::FileHandle::GetI( &wfmt[22], 2 ) == 16 )
-	{
-		sound->samplerep = SIMEX_S16L_INT;
-		sound->numsamples /= 2;
-	}
-	// SDK bug: 16 bits is tested twice, so this branch is never taken.
 	else if ( Simex::FileHandle::GetI( &wfmt[22], 2 ) == 16 )
 	{
 		sound->samplerep = SIMEX_S16L_INT;
@@ -274,10 +295,15 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	else
 	{
 		SIMEXI_setlasterr( "Unsupported bits per sample in Wave importer." );
-		return 0;
+		goto fail;
 	}
 	sound->Unknown040 = Simex::FileHandle::Tell( instance->g );
 	return 1;
+
+fail:
+	SIMEX_freesinfo( *info );
+	*info = NULL;
+	return 0;
 }
 
 int readwave( SINSTANCE *instance, SINFO *info, int element )
@@ -305,18 +331,17 @@ int readwave( SINSTANCE *instance, SINFO *info, int element )
 	if ( chunkpos >= 0 )
 	{
 		Simex::FileHandle::Seek( instance->g, chunkpos );
-		// SDK bug: this and the returns below leave without freeing the compression states.
-		if ( !Simex::FileHandle::Read( instance->g, smplchunk, 44 ) )
+		if ( Simex::FileHandle::Read( instance->g, smplchunk, 44 ) != 44 )
 		{
 			SIMEXI_setlasterr( "Couldn't read from file." );
-			return 0;
+			goto exit;
 		}
 		if ( Simex::FileHandle::GetI( &smplchunk[36], 4 ) > 0 )
 		{
-			if ( !Simex::FileHandle::Read( instance->g, rawloop, 24 ) )
+			if ( Simex::FileHandle::Read( instance->g, rawloop, 24 ) != 24 )
 			{
 				SIMEXI_setlasterr( "Couldn't read from file." );
-				return 0;
+				goto exit;
 			}
 			sound->loopstart = Simex::FileHandle::GetI( &rawloop[8], 4 );
 			sound->loopend = Simex::FileHandle::GetI( &rawloop[12], 4 );
@@ -327,13 +352,13 @@ int readwave( SINSTANCE *instance, SINFO *info, int element )
 	if ( chunkpos < 0 )
 	{
 		SIMEXI_setlasterr( "Couldn't find data chunk." );
-		return 0;
+		goto exit;
 	}
 	Simex::FileHandle::Seek( instance->g, chunkpos );
-	if ( !Simex::FileHandle::Read( instance->g, subchunk, 8 ) )
+	if ( Simex::FileHandle::Read( instance->g, subchunk, 8 ) != 8 )
 	{
 		SIMEXI_setlasterr( "Couldn't read from file." );
-		return 0;
+		goto exit;
 	}
 	offsets[0] = Simex::FileHandle::Tell( instance->g );
 	memcpy( &oldsound, sound, sizeof( SSOUND ) );
@@ -390,8 +415,10 @@ int writewave( SINSTANCE *instance, SINFO *info, int element )
 	else if ( sound->samplerep == SIMEX_U8_INT )
 		outbits = 8;
 	else
-		// SDK bug: the exporter continues with zero bits per sample.
+	{
 		SIMEXI_setlasterr( "Unsupported bits per sample in Wave exporter." );
+		goto exit;
+	}
 	Simex::FileHandle::PutI( &wfmt[16], ( outbits >> 3 ) * sound->channels * sound->samplerate, 4 );
 	Simex::FileHandle::PutI( &wfmt[20], ( outbits >> 3 ) * sound->channels, 2 );
 	Simex::FileHandle::PutI( &wfmt[22], outbits, 2 );
@@ -407,8 +434,10 @@ int writewave( SINSTANCE *instance, SINFO *info, int element )
 		else if ( sound->channels == 4 )
 			Simex::FileHandle::PutI( &wfmt[28], 0x33, 4 );
 		else
-			// SDK bug: an invalid channel count leaves the speaker mask unset.
+		{
 			SIMEXI_setlasterr( "Invalid number of channels in Wave exporter.  Only 1, 2, 4 or 6 are allowed." );
+			goto exit;
+		}
 		if ( *(short *)&wfmt[26] == outbits )
 		{
 			wfmt[32] = 0x01;

@@ -9,7 +9,11 @@ namespace EA
 namespace Thread
 {
 
+#ifdef EA_VIEWER_RA3
+const size_t kMaxThreadDynamicDataCount = 128;
+#else
 const size_t kMaxThreadDynamicDataCount = 32;
+#endif
 
 char gThreadDynamicData[kMaxThreadDynamicDataCount][sizeof( EAThreadDynamicData )];
 
@@ -143,16 +147,30 @@ EA::Thread::Thread::Thread()
 	mThreadData.mpData = NULL;
 }
 
-// SDK bug: the copy and the assignment add a reference to the data of a thread that has not begun, which is NULL, and the assignment never releases the data it held.
 EA::Thread::Thread::Thread( const Thread &t ) : mThreadData( t.mThreadData )
 {
+#ifdef EA_VIEWER_ORIGINAL
+	// SDK bug: a thread that has not started has a null data pointer.
 	mThreadData.mpData->mnRefCount.Increment();
+#else
+	if ( mThreadData.mpData )
+		mThreadData.mpData->AddRef();
+#endif
 }
 
 EA::Thread::Thread &EA::Thread::Thread::operator=( const Thread &t )
 {
+#ifdef EA_VIEWER_ORIGINAL
+	// SDK bug: assignment also drops the old pointer without releasing it.
 	mThreadData = t.mThreadData;
 	mThreadData.mpData->mnRefCount.Increment();
+#else
+	if ( t.mThreadData.mpData )
+		t.mThreadData.mpData->AddRef();
+	if ( mThreadData.mpData )
+		mThreadData.mpData->Release();
+	mThreadData = t.mThreadData;
+#endif
 	return *this;
 }
 

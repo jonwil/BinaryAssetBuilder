@@ -98,14 +98,14 @@ namespace BinaryAssetBuilder
 					optionalInfo.OptionAttribute = optionalAttribute;
 					optionalInfo.Descriptor = property;
 					_OptionalOptions.Add(optionalInfo);
-					_OptionalOptionLookup.Add(property.DisplayName.ToLower(), optionalInfo);
+					_OptionalOptionLookup.Add(property.DisplayName.ToLowerInvariant(), optionalInfo);
 					_DisplayNameMaxLength = Math.Max(_DisplayNameMaxLength, property.DisplayName.Length + 1);
 					if (!string.IsNullOrEmpty(optionalAttribute.Alias))
 					{
 						string[] aliases = optionalAttribute.Alias.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
 						foreach (string alias in aliases)
 						{
-							_OptionalOptionLookup.Add(alias.Trim().ToLower(), optionalInfo);
+							_OptionalOptionLookup.Add(alias.Trim().ToLowerInvariant(), optionalInfo);
 						}
 					}
 				}
@@ -250,10 +250,11 @@ namespace BinaryAssetBuilder
 				messages.Add(string.Format("Error: Value '{0}' is not valid for option '{1}'", value, descriptor.DisplayName));
 				return null;
 			}
-			if (attribute.MaxValue != null && attribute.MinValue != null)
+			if (attribute.MaxValue != null || attribute.MinValue != null)
 			{
 				IComparable comparable = result as IComparable;
-				if (comparable.CompareTo(attribute.MinValue) == -1 || comparable.CompareTo(attribute.MaxValue) == 1)
+				if ((attribute.MinValue != null && comparable.CompareTo(attribute.MinValue) < 0) ||
+					(attribute.MaxValue != null && comparable.CompareTo(attribute.MaxValue) > 0))
 				{
 					messages.Add(string.Format("Error: Value '{0}' for option '{1}' is out of bounds", value, descriptor.DisplayName));
 					return null;
@@ -341,7 +342,7 @@ namespace BinaryAssetBuilder
 				}
 				string[] parts = option.Substring(1).Split(new char[] { ':' }, 2);
 				OptionalOptionInfo optionalInfo = null;
-				if (!_OptionalOptionLookup.TryGetValue(parts[0].ToLower(), out optionalInfo))
+				if (!_OptionalOptionLookup.TryGetValue(parts[0].ToLowerInvariant(), out optionalInfo))
 				{
 					hasErrors = true;
 					messageList.Add(string.Format("Error: Unknown command line option '{0}'", parts[0]));

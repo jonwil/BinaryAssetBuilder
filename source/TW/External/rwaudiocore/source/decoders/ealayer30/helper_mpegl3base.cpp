@@ -1061,8 +1061,7 @@ void HELPER_CMpegLayer3Base::Hybrid( int ch, int gr, float xr[][18][4] )
 		mpPrevBlockX4 = ( PrevBlockX4 * )System::GetInstance()->Alloc( mChannels * sizeof( PrevBlockX4 ), "MP3HybridHistory", 16 );
 		if ( !mpPrevBlockX4 )
 		{
-			// SDK bug: sizeof( xr ) is the size of a pointer.
-			MemSet( xr, 0, sizeof( xr ) );
+			MemSet( xr, 0, sizeof( PrevBlockX4 ) );
 			return;
 		}
 		else

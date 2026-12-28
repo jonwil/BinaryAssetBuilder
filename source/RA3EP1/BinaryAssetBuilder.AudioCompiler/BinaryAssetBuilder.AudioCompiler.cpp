@@ -53,12 +53,19 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	{
 		m_allocator = new CoreAllocatorWrapper();
 		m_sndSystem = rw::audio::core::System::CreateInstance( m_allocator, 131072 );
+		if ( !m_sndSystem )
+		{
+			delete m_allocator;
+			m_allocator = NULL;
+			throw gcnew System::OutOfMemoryException();
+		}
 		AudioPhysicalRendererInternal::SNDAutoLock lock( m_sndSystem );
 		rw::audio::core::EncoderRegistry *encoderRegistry = m_sndSystem->GetEncoderRegistry();
 		encoderRegistry->RegisterAllEncoders();
 		rw::audio::core::DecoderRegistry *decoderRegistry = m_sndSystem->GetDecoderRegistry();
 		decoderRegistry->RegisterAllDecoders();
-		encoderRegistry->RegisterEncoder(rw::audio::core::EaLayer32PcmEnc::GetEncoderDesc());					
+		encoderRegistry->RegisterEncoder( rw::audio::core::EaLayer32PcmEnc::GetEncoderDesc() );
+		encoderRegistry->RegisterEncoder( rw::audio::core::EaLayer32SpikeEnc::GetEncoderDesc() );
 	}
 }
 

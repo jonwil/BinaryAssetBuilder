@@ -109,10 +109,15 @@ void ChangeSndPlayerFileExtension( char *dest, const char *name, char *extension
 {
 	char filename[FILE_NAME_SIZE];
 
-	// SDK bug: the name is copied without checking its length.
-	strcpy( filename, name );
-	char *baseName = _strrev( filename ) + 4;
-	AddExtToSndPlayerFile( dest, _strrev( baseName ), NULL, extension );
+	size_t length = strlen( name );
+	if ( length < 4 || length >= sizeof( filename ) || length - 4 + 1 + strlen( extension ) >= sizeof( filename ) )
+	{
+		dest[0] = 0;
+		return;
+	}
+	memcpy( filename, name, length - 4 );
+	filename[length - 4] = 0;
+	AddExtToSndPlayerFile( dest, filename, NULL, extension );
 }
 
 int ReadSndPlayerFileHeader( SndPlayerHeaderInfo *info, char *data )
@@ -133,8 +138,7 @@ int ReadSndPlayerFileHeader( SndPlayerHeaderInfo *info, char *data )
 	if ( info->channels <= 0 || info->channels > SIMEX_MAXCHANNELS )
 		return -1;
 	info->sampleRate = bitGetter.GetBits( 18 );
-	// SDK bug: the rate test rejects zero but accepts rates above the limit.
-	if ( info->sampleRate <= 0 && info->sampleRate < 200000 )
+	if ( info->sampleRate <= 0 || info->sampleRate >= 200000 )
 		return -1;
 	info->type = (unsigned char)bitGetter.GetBits( 2 );
 	if ( info->type != SNDPLAYER_RAM && info->type != SNDPLAYER_STREAM && info->type != SNDPLAYER_GIGASAMPLE )
@@ -152,6 +156,8 @@ int ReadSndPlayerFileHeader( SndPlayerHeaderInfo *info, char *data )
 		info->loopStart = -1;
 	if ( info->type == SNDPLAYER_GIGASAMPLE )
 		info->ramSamples = bitGetter.GetBits( 32 );
+	else
+		info->ramSamples = 0;
 	if ( loop )
 	{
 		if ( info->type == SNDPLAYER_STREAM ||
@@ -175,7 +181,6 @@ int ImportReadSndPlayerHelper( SndPlayerHeaderInfo info, DecoderExtended *decode
 	int total = 0;
 	char *input = data;
 	char *endPtr = data + size;
-	int ok = 1;
 	short *output[SIMEX_MAXCHANNELS];
 
 	while ( input < endPtr )
@@ -183,6 +188,8 @@ int ImportReadSndPlayerHelper( SndPlayerHeaderInfo info, DecoderExtended *decode
 		for ( int i = 0; i < info.channels; ++i )
 			output[i] = samples[i] + total;
 
+		if ( endPtr - input < 8 )
+			return -1;
 		int *pSrc = (int *)input;
 		int blockBytes;
 		int numBlockSamples;
@@ -190,12 +197,9 @@ int ImportReadSndPlayerHelper( SndPlayerHeaderInfo info, DecoderExtended *decode
 		Simex::FileHandle::PutM( &numBlockSamples, *pSrc++, 4 );
 		void *pPayload = pSrc;
 		blockBytes &= 0x7fffffff;
-		if ( !blockBytes )
-		{
-			// SDK bug: the error is discarded on return.
-			ok = 0;
-			break;
-		}
+		if ( blockBytes < 8 || blockBytes > endPtr - input || numBlockSamples < 0 ||
+			 numBlockSamples > info.numSamples - position )
+			return -1;
 		Decoder::FeedType feedType;
 		if ( position == 0 || position == info.loopStart )
 			feedType = Decoder::FEEDTYPE_NEW;
@@ -203,6 +207,8 @@ int ImportReadSndPlayerHelper( SndPlayerHeaderInfo info, DecoderExtended *decode
 			feedType = Decoder::FEEDTYPE_CONTINUE;
 		decoder->Feed( pPayload, numBlockSamples, feedType );
 		samplesDecoded = decoder->Decode( output, numBlockSamples );
+		if ( samplesDecoded < 0 || samplesDecoded > numBlockSamples )
+			return -1;
 		total += samplesDecoded;
 		position += samplesDecoded;
 		input += blockBytes;
@@ -336,7 +342,9 @@ int ImportIsSndPlayer( const char *filename, __int64 offset, Simex::FileHandle *
 		return 0;
 	if ( Simex::FileHandle::Len( g ) < 8 )
 		return 0;
-	strncpy( fileName, filename, sizeof( fileName ) );
+	if ( strlen( filename ) >= sizeof( fileName ) || strlen( filename ) < 4 )
+		return 0;
+	strcpy( fileName, filename );
 	_strrev( fileName );
 	if ( fileName[0] == 'r' && fileName[1] == 'n' && fileName[2] == 's' && fileName[3] == '.' )
 		score = 90;
@@ -377,13 +385,12 @@ int ImportInfoSndPlayer( SINSTANCE *instance, SINFO **info, int element )
 		SIMEXI_setlasterr( "An attempt to get info from a patch element other than 0 was made." );
 		return 0;
 	}
-	*info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	if ( !*info )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( *info );
 	source = ( *info )->sound[0];
 	Simex::FileHandle::Seek( instance->g, 0 );
 	if ( Simex::FileHandle::Len( instance->g ) < 8 )
@@ -398,7 +405,6 @@ int ImportInfoSndPlayer( SINSTANCE *instance, SINFO **info, int element )
 		return 0;
 	}
 	source->version = header.version;
-	// SDK bug: ramSamples is only set for a gigasample.
 	source->gigasampleperiod = (float)header.ramSamples / header.sampleRate;
 	source->numsamples = header.numSamples;
 	source->channels = header.channels;
@@ -418,9 +424,8 @@ int ImportInfoSndPlayer( SINSTANCE *instance, SINFO **info, int element )
 		source->samplerep = SIMEX_XAS_INT;
 	else if ( header.codec == SNDPLAYER_XAS0 )
 		source->samplerep = SIMEX_XAS0_INT;
-	// SDK bug: both Layer 3.2 variants select the spike decoder.
 	else if ( header.codec == SNDPLAYER_EALAYER3PCM )
-		source->samplerep = SIMEX_EALAYER3SPIKE_INT;
+		source->samplerep = SIMEX_EALAYER3PCM_INT;
 	else if ( header.codec == SNDPLAYER_EALAYER3SPIKE )
 		source->samplerep = SIMEX_EALAYER3SPIKE_INT;
 	else if ( header.codec == SNDPLAYER_EALAYER3 )
@@ -479,7 +484,8 @@ int ImportReadSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		SIMEXI_setlasterr( "Couldn't allocate memory." );
 		goto exit;
 	}
-	Simex::FileHandle::Read( instance->g, buffer, fileSize );
+	if ( Simex::FileHandle::Read( instance->g, buffer, fileSize ) != fileSize )
+		goto exit;
 	if ( ReadSndPlayerFileHeader( &sndHeader, buffer ) < 0 )
 	{
 		SIMEXI_setlasterr( "Couldn't parse the SndPlayer header." );
@@ -511,6 +517,8 @@ int ImportReadSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	pDecoder = decRegistry->DecoderExtendedFactory( handle, sndHeader.channels, 1, system );
 	system->Unlock();
 
+	if ( !pDecoder )
+		goto exit;
 	pData = sndHeader.data;
 	offset = 0;
 	if ( sndHeader.type == SNDPLAYER_RAM || sndHeader.type == SNDPLAYER_GIGASAMPLE )
@@ -527,7 +535,10 @@ int ImportReadSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	{
 		for ( int channel = 0; channel < sndHeader.channels; ++channel )
 			ppSamples[channel] = pSnd->sample[channel] + offset;
-		offset += ImportReadSndPlayerHelper( sndHeader, pDecoder, offset, pData, readBytes, ppSamples );
+		int decoded = ImportReadSndPlayerHelper( sndHeader, pDecoder, offset, pData, readBytes, ppSamples );
+		if ( decoded < 0 )
+			goto exit;
+		offset += decoded;
 		if ( offset == sndHeader.numSamples )
 		{
 			success = 1;
@@ -535,8 +546,8 @@ int ImportReadSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		}
 		else if ( offset < sndHeader.numSamples && file == 0 )
 		{
-			// SDK bug: failures before the next allocation free the same buffer again.
 			Simex::Allocator::Free( buffer );
+			buffer = NULL;
 			Simex::FileHandle *stream = Simex::FileHandle::Open( srcSndPlayerSnsName );
 			if ( !stream )
 			{
@@ -557,11 +568,13 @@ int ImportReadSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 				Simex::FileHandle::Close( stream );
 				goto exit;
 			}
-			Simex::FileHandle::Read( stream, buffer, readBytes );
+			if ( Simex::FileHandle::Read( stream, buffer, readBytes ) != readBytes )
+			{
+				Simex::FileHandle::Close( stream );
+				goto exit;
+			}
 			Simex::FileHandle::Close( stream );
 			pData = buffer;
-			// SDK bug: a short read on the second pass still reports success.
-			success = 1;
 		}
 		else
 		{
@@ -600,6 +613,8 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 	if ( count <= 0 )
 		return count;
 	short **samples = (short **)Allocator::Alloc( sound->channels * sizeof( short * ) );
+	if ( !samples )
+		return -1;
 	if ( sound->samplerep == SIMEX_EAXMA )
 	{
 		struct ChunkInfo
@@ -619,7 +634,14 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 		unsigned char *seekData = NULL;
 		int seekSize = 0;
 		int encodedSamples = encoder->Encode( samples, &data, count, &dataSize, sound, &seekData, &seekSize );
-		encodedSamples += encoder->Flush( &data, &dataSize, &seekData, &seekSize );
+		if ( encodedSamples < 0 )
+			goto failed;
+		{
+			int flushed = encoder->Flush( &data, &dataSize, &seekData, &seekSize );
+			if ( flushed < 0 )
+				goto failed;
+			encodedSamples += flushed;
+		}
 		ChunkInfo *chunk = (ChunkInfo *)seekData;
 		int offset = 0;
 		bool first = true;
@@ -719,6 +741,8 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 					Remove( fileName );
 					*stream = FileHandle::WOpen( fileName );
 					file = *stream;
+					if ( !file )
+						goto failed;
 					*streamOpen = 1;
 				}
 				else
@@ -772,6 +796,8 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 			{
 				double seconds = ( 2048.0f - 8.0f ) / encoder->GetAverageDataRate();
 				numFrames = (int)( seconds * sound->samplerate );
+				if ( numFrames < 1 )
+					numFrames = 1;
 				if ( numFrames > count )
 					numFrames = count;
 			}
@@ -788,8 +814,8 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 			int seekBytes = 0;
 			int flushSeekBytes = 0;
 			int framesWritten = encoder->Encode( samples, &pEncodedData, numFrames, &encodedBytes, sound, &seekData, &seekBytes );
-			if ( framesWritten <= 0 && !flush )
-				goto exit;
+			if ( framesWritten < 0 )
+				goto failed;
 			count -= numFrames;
 			samplePosition += numFrames;
 			int padding = 0;
@@ -798,7 +824,12 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 				if ( count <= 0 )
 				{
 					if ( flush )
-						framesWritten += encoder->Flush( &pFlushedData, &flushBytes, &flushSeekData, &flushSeekBytes );
+					{
+						int flushed = encoder->Flush( &pFlushedData, &flushBytes, &flushSeekData, &flushSeekBytes );
+						if ( flushed < 0 )
+							goto failed;
+						framesWritten += flushed;
+					}
 					blockLength = encodedBytes + flushBytes + 8;
 					totalDataSize = blockLength;
 					if ( streaming )
@@ -817,8 +848,7 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 					written += 8;
 					if ( count <= 0 && streaming )
 					{
-						// SDK bug: even an aligned block gets another 64 bytes.
-						padding = 64 - written % 64;
+						padding = ( 64 - written % 64 ) % 64;
 						blockLength += padding;
 						totalDataSize += padding;
 						written += padding;
@@ -875,9 +905,13 @@ int ExportWriteSndPlayerHelper( SINSTANCE *instance, FileHandle **stream, SSOUND
 			}
 		}
 	}
-exit:
 	Allocator::Free( samples );
 	return written;
+
+failed:
+	Allocator::Free( samples );
+	SIMEXI_setlasterr( "Could not encode SndPlayer samples." );
+	return -1;
 }
 
 int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
@@ -891,7 +925,7 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	int ramSamples;
 	int streamOpen;
 	int empty;
-	EncoderHelper *pCodec;
+	EncoderHelper *pCodec = NULL;
 	int totalBytesWritten;
 	int framesToWrite;
 	int total;
@@ -900,14 +934,14 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	int loopOffset;
 	SCOMPSTATE *channelState[SIMEX_MAXCHANNELS] = { 0 };
 	char snsfilename[FILE_NAME_SIZE];
-	void *snrData;
+	void *snrData = NULL;
 	int flush;
 	char snrfilename[FILE_NAME_SIZE];
 	char tempName[FILE_NAME_SIZE];
 	int loopBlock;
 	int encodedSamples;
 	int streaming;
-	FileHandle *stream;
+	FileHandle *stream = NULL;
 
 	totalBytesWritten = 0;
 	loopOffset = -1;
@@ -922,7 +956,6 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	pSound = info->sound[0];
 	if ( SIMEXI_allocatecompstate( channelState, SIMEX_MAXCHANNELS ) < 0 )
 		goto exit;
-	pCodec = NULL;
 	if ( pSound->samplerep == SIMEX_XAS_INT )
 		pCodec = EncoderHelper::CreateInstance( pSound, 'Xas1' );
 	else if ( pSound->samplerep == SIMEX_XAS0_INT )
@@ -962,6 +995,11 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		pCodec = EncoderHelper::CreateInstance( pSound, 'Gca0' );
 	}
 
+	if ( !pCodec )
+	{
+		SIMEXI_setlasterr( "Could not create SndPlayer encoder." );
+		goto exit;
+	}
 	if ( pSound->seekable && !( pSound->playloc & SIMEX_PLAYLOC_GIGASAMPLE ) && pSound->loopstart < 0 )
 	{
 		seekable = true;
@@ -981,6 +1019,8 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	AddExtToSndPlayerFile( tempName, instance->filename, "H", "snr" );
 	Remove( tempName );
 	stream = FileHandle::WOpen( tempName );
+	if ( !stream )
+		goto failed;
 	seekFile = NULL;
 	if ( seekable )
 	{
@@ -988,8 +1028,15 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		AddExtToSndPlayerFile( seekName, instance->filename, NULL, "sek" );
 		Remove( seekName );
 		seekFile = FileHandle::WOpen( seekName );
-		seekTable = new ( Allocator::Alloc( sizeof( SeekTable ) ) ) SeekTable( seekFile );
-		// SDK bug: the seek table allocation is not checked.
+		void *memory = seekFile ? Allocator::Alloc( sizeof( SeekTable ) ) : NULL;
+		if ( !memory )
+		{
+			if ( seekFile )
+				FileHandle::Close( seekFile );
+			SIMEXI_setlasterr( "Could not create SndPlayer seek table." );
+			goto exit;
+		}
+		seekTable = new ( memory ) SeekTable( seekFile );
 		seekTable->mVersion = pCodec->GetSeekDataVersion();
 		seekTable->mLatency = pCodec->GetMaxLatency();
 	}
@@ -1041,6 +1088,8 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 			AddExtToSndPlayerFile( tempName, instance->filename, "S", "sns" );
 			Remove( tempName );
 			stream = FileHandle::WOpen( tempName );
+			if ( !stream )
+				goto failed;
 			streamOpen = 1;
 		}
 		if ( ( pSound->playloc & SIMEX_PLAYLOC_RAM ) || !pSound->playloc || ( pSound->playloc & SIMEX_PLAYLOC_STREAM ) )
@@ -1146,6 +1195,8 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		startOffset = FileHandle::Tell( stream );
 		bytesWritten = ExportWriteSndPlayerHelper( instance, &stream, pSound, pCodec, seekTable, offset, framesToWrite, streaming, flush, newFeed, 1,
 			&numEncoded, &streamOpen, tempName, &ramSamples );
+		if ( bytesWritten < 0 )
+			goto failed;
 		totalBytesWritten += bytesWritten;
 		newFeed = flush != 0;
 		if ( loopOffset < 0 )
@@ -1170,13 +1221,15 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 				int extra = 0;
 				while ( extra <= 0 && offset < total )
 				{
-					++offset;
-					if ( offset == pSound->loopstart )
+					if ( offset + 1 == pSound->loopstart )
 						flush = 1;
-					bytesWritten += ExportWriteSndPlayerHelper( instance, &stream, pSound, pCodec, seekTable, offset, 1, streaming, flush, newFeed,
+					int extraBytes = ExportWriteSndPlayerHelper( instance, &stream, pSound, pCodec, seekTable, offset, 1, streaming, flush, newFeed,
 						addHeader, &extra, &streamOpen, tempName, &ramSamples );
-					// SDK bug: the previous bytes are counted again.
-					totalBytesWritten += bytesWritten;
+					if ( extraBytes < 0 )
+						goto failed;
+					++offset;
+					bytesWritten += extraBytes;
+					totalBytesWritten += extraBytes;
 					newFeed = flush != 0;
 				}
 				encodedSamples += extra;
@@ -1197,7 +1250,7 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 			else
 			{
 				SIMEXI_setlasterr( "Unexpected behavior: Encoded less frames than requested in non-gigasample data export." );
-				goto exit;
+				goto failed;
 			}
 		}
 		if ( ( pSound->playloc & SIMEX_PLAYLOC_GIGASAMPLE ) && offset >= ramSamples )
@@ -1216,6 +1269,7 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	else
 		Rename( tempName, snrfilename );
 	pCodec->Release();
+	pCodec = NULL;
 	stream = FileHandle::Open( snrfilename );
 	if ( !stream )
 	{
@@ -1228,13 +1282,16 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	if ( size > 0 )
 	{
 		snrData = Allocator::Alloc( size );
-		FileHandle::Read( stream, snrData, size );
+		if ( !snrData || FileHandle::Read( stream, snrData, size ) != size )
+			goto failed;
 	}
 	FileHandle::Close( stream );
 	Remove( snrfilename );
 	AddExtToSndPlayerFile( tempName, instance->filename, "H", "snr" );
 	Remove( tempName );
 	stream = FileHandle::WOpen( tempName );
+	if ( !stream )
+		goto failed;
 	if ( WriteHeaderSndPlayer( pSound, stream, loopOffset, ramSamples ) < 0 )
 	{
 		SIMEXI_setlasterr( "Error writing the header file." );
@@ -1244,9 +1301,9 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 	if ( size > 0 )
 	{
 		FileHandle::Write( stream, snrData, size );
-		Allocator::Free( snrData );
 	}
 	FileHandle::Close( stream );
+	stream = NULL;
 	Rename( tempName, snrfilename );
 	if ( seekable )
 	{
@@ -1256,10 +1313,24 @@ int ExportWriteSndPlayer( SINSTANCE *instance, SINFO *info, int element )
 		Allocator::Free( seekTable );
 		seekTable = NULL;
 	}
+	goto exit;
+
+failed:
+	totalBytesWritten = 0;
 exit:
+	if ( pCodec )
+		pCodec->Release();
+	if ( stream )
+		FileHandle::Close( stream );
+	if ( snrData )
+		Allocator::Free( snrData );
 	SIMEXI_freecompstate( channelState, SIMEX_MAXCHANNELS );
 	if ( seekTable )
+	{
+		FileHandle::Close( seekFile );
+		seekTable->~SeekTable();
 		Allocator::Free( seekTable );
+	}
 	return totalBytesWritten;
 }
 

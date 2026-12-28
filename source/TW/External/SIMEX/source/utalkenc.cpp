@@ -111,9 +111,16 @@ void utalkencode( short *samples, UTENCODESTATE *state )
 	work = (float *)galloc( 545 * sizeof( float ) );
 	filtereddata = (float *)galloc( 432 * sizeof( float ) );
 	values = (int *)galloc( 108 * sizeof( int ) );
-	// SDK bug: A failed allocation leaves any earlier buffers allocated.
 	if ( !work || !filtereddata || !values )
+	{
+		if ( values )
+			gfree( values );
+		if ( filtereddata )
+			gfree( filtereddata );
+		if ( work )
+			gfree( work );
 		return;
+	}
 	for ( i = 0; i < 432; ++i )
 		filtereddata[i] = (float)samples[i];
 	profile = &state->profile;

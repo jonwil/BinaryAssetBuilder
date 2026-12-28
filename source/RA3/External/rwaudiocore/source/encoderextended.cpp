@@ -91,6 +91,11 @@ int EncoderExtended::Encode( short *ppSrc[], unsigned char *pDst, int numSamples
 	int numSamplesToEncode;
 	int numBytes;
 	int numSeekBytes;
+	int ignoredSeekBytes;
+	if ( !pNumSeekBytes )
+		pNumSeekBytes = &ignoredSeekBytes;
+	if ( mpEncoder->GetChannels() > MAX_CHANNELS )
+		return -1;
 	for ( int i = 0; i < mpEncoder->GetChannels(); i++ )
 	{
 		pSrcChannels[i] = ppSrc[i];
@@ -101,11 +106,17 @@ int EncoderExtended::Encode( short *ppSrc[], unsigned char *pDst, int numSamples
 	{
 		numSamplesToEncode = numSamples < BLOCK_SIZE ? numSamples : BLOCK_SIZE;
 		TranslateS16ToF32( pSrcChannels, tempBuffer, mpEncoder->GetChannels(), numSamplesToEncode );
-		encoded += mpEncoder->Encode( tempBuffer, pDst, numSamplesToEncode, &numBytes, pSeekData, &numSeekBytes );
+		numBytes = 0;
+		numSeekBytes = 0;
+		int count = mpEncoder->Encode( tempBuffer, pDst, numSamplesToEncode, &numBytes, pSeekData, &numSeekBytes );
+		if ( count < 0 )
+			return -1;
+		encoded += count;
 		*pNumBytes += numBytes;
 		pDst += numBytes;
 		*pNumSeekBytes += numSeekBytes;
-		pSeekData = ( char * )pSeekData + numSeekBytes;
+		if ( pSeekData )
+			pSeekData = ( char * )pSeekData + numSeekBytes;
 		numSamples -= BLOCK_SIZE;
 	}
 	return encoded;

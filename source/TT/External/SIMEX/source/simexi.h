@@ -147,6 +147,7 @@ extern void ( *SIMEXprogresscb )( int percent );
 
 int SIMEXI_addssound( SINFO *info, int element );
 int PlatformToCodecVer( int platform, unsigned char version, signed char samplerep );
+SINFO *SIMEXI_allocatesinfo();
 int SIMEXI_allocatetracks( SSOUND *sound );
 int SIMEXI_allocatecompstate( SCOMPSTATE *compstate[], int channels );
 void SIMEXI_freecompstate( SCOMPSTATE *compstate[], int channels );

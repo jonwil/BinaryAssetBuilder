@@ -101,8 +101,7 @@ HRESULT CTexture2D::SetupTexture()
 	DWORD dwXboxFormat = GetXboxFormat();
 	if ( dwXboxFormat == D3DFMT_DXT4 && m_pImage->Unknown08 != 1 && m_pImage->Unknown08 != 6 )
 	{
-		// SDK bug: stores the HRESULT of the lookup, not the index it finds.
-		m_dwFormatIndex = FormatFromXboxFormat( D3DFMT_DXT1 );
+		FormatFromXboxFormat( D3DFMT_DXT1, &m_dwFormatIndex );
 		lstrcpyA( m_strFormat, "D3DFMT_DXT1" );
 	}
 

@@ -53,6 +53,8 @@ Encoder* EaLayer32SpikeEnc::CreateInstance(int numChannels, int sampleRate, Syst
 
 Encoder* EaLayer32Enc::CreateInstance(int numChannels, int sampleRate, char startupType, System* pSystem)
 {
+	if (numChannels <= 0 || sampleRate <= 0)
+		return 0;
 	GplLame::DisplayVersion();
 	EaLayer32Enc* pThis;
 	pSystem->New(&pThis, 0, 16);
@@ -89,12 +91,12 @@ Encoder* EaLayer32Enc::CreateInstance(int numChannels, int sampleRate, char star
 abort:
 	if (pThis && pThis->blockbuilder)
 	{
-		pSystem->Delete(pThis->blockbuilder);
+		pSystem->Free(pThis->blockbuilder);
 	}
 
 	if (pThis && pThis->tempsamplebuffer)
 	{
-		pSystem->Delete(pThis->tempsamplebuffer);
+		pSystem->Free(pThis->tempsamplebuffer);
 	}
 
 	if (pThis)
@@ -293,12 +295,29 @@ int EaLayer32Enc::Encode(float* pSrc, unsigned char* pDst, int samples, int* pBy
 		}
 	}
 
+	for (int i = 0; i < numchannelpairs; i++)
+	{
+		if (blockbuilder[i].HasFailed())
+		{
+			*pBytesEncoded = 0;
+			if (pSeekDataBytes)
+				*pSeekDataBytes = 0;
+			return -1;
+		}
+	}
 	*pBytesEncoded = totalBytesWritten;
 	return totalSamplesWritten;
 }
 
 int EaLayer32Enc::Flush(unsigned char* pDst, int* pBytesEncoded, void* pSeekData, int* pSeekDataBytes)
 {
+	if (!isbuilderinitdone)
+	{
+		*pBytesEncoded = 0;
+		if (pSeekDataBytes)
+			*pSeekDataBytes = 0;
+		return 0;
+	}
 	FlushBlockBuilders();
 	float* pSrc = 0;
 	int samples = 0;

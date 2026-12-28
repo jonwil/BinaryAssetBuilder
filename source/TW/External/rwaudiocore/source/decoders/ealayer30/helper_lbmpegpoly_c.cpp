@@ -112,9 +112,6 @@ static const float HELPER_decwin[544] =
 	-32009.5f, -4987.5f, -4863.5f, -22.5f, -783.5f, 73.0f, -52.0f, -2.5f
 };
 
-// SDK bug: simultaneous decodes share the DCT work buffer.
-static float bufs[64];
-
 static void HELPER_dct64( float *out0, float *out1, float *samples );
 
 void HELPER_CMpegBase::PolySynth( int channel, float *pOut, float *pIn )
@@ -195,6 +192,7 @@ void HELPER_CMpegBase::PolySynth( int channel, float *pOut, float *pIn )
 
 static void HELPER_dct64( float *out0, float *out1, float *samples )
 {
+	float bufs[64];
 	bufs[0] = samples[0] + samples[31];
 	bufs[31] = ( samples[0] - samples[31] ) * HELPER_cos64_0;
 	bufs[1] = samples[1] + samples[30];

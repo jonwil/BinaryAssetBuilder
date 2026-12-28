@@ -145,8 +145,8 @@ bool HELPER_CEALayer3::GetSideInfo( unsigned int gr )
 				}
 				else if ( gi->blockType == 2 && !gi->mixedBlockFlag )
 				{
-					// SDK bug: the short block leaves region1Count unchanged.
 					gi->region0Count = 8;
+					gi->region1Count = 12;
 				}
 				else
 				{

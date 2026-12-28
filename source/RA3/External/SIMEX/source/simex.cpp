@@ -179,6 +179,10 @@ SAMPLEREPINFO simexsamplerepinfo[] =
 	{ SIMEX_ATRAC3_INT, 16, 0, 0, 0, 1 },
 	{ SIMEX_ATRAC3PLUS_INT, 17, 0, 0, 0, 1 },
 	{ SIMEX_EAXMA, 18, 0, 0, 0, 2 },
+	{ SIMEX_XAS_INT, 15, 0, 0, 0, 2 },
+	{ SIMEX_EALAYER3_INT, 14, 0, 0, 0, 2 },
+	{ SIMEX_EALAYER3PCM_INT, 14, 0, 0, 0, 2 },
+	{ SIMEX_EALAYER3SPIKE_INT, 14, 0, 0, 0, 2 },
 };
 
 static char errorstr[256] = "No Error";
@@ -398,8 +402,7 @@ int SIMEX_open( const char *filename, __int64 offset, int fileformat, SINSTANCE 
 	}
 	if ( result <= 0 )
 	{
-		// SDK bug: An allocation failure leaves the instance pointer null here.
-		if ( ( *instance )->g )
+		if ( *instance && ( *instance )->g )
 			Simex::FileHandle::Close( ( *instance )->g );
 		if ( *instance )
 		{
@@ -796,14 +799,9 @@ int SIMEX_write( SINSTANCE *instance, SINFO *info, int element )
 		SIMEX_freesinfo( orig );
 	}
 exit:
-	if ( test && !orig )
+	if ( test )
 	{
 		Simex::Allocator::Free( test );
-	}
-	// SDK bug: test is a shallow copy and still points at the exported sounds.
-	if ( test && orig )
-	{
-		SIMEX_freesinfo( test );
 	}
 	return ret;
 }
@@ -885,7 +883,6 @@ static void SIMEXI_buildfileformatattributes( int fileformat )
 		firstvalue[i] = 0;
 		relevantattributes[fileformat][i] = 0;
 	}
-	// SDK bug: The sample description table ends at EA-XMA, before the last four formats.
 	for ( i = 0; i < SIMEX_NUMSAMPLEREPS; i++ )
 	{
 		if ( SIMEX_samplerepexpsupported( fileformat, i ) )
@@ -1014,8 +1011,7 @@ int SIMEXI_addssound( SINFO *info, int element )
 			SIMEXI_setlasterr( "Not enough memory for SSOUND allocation." );
 			return -1;
 		}
-		// SDK bug: the new sound is set to its defaults through the count of sounds, not the element it was allocated for.
-		SIMEX_defaultssound( info->sound[info->numsounds] );
+		SIMEX_defaultssound( info->sound[element] );
 	}
 	return 0;
 }
@@ -1084,6 +1080,11 @@ void SIMEX_defaultsinfo( SINFO *info )
 	info->defaultfps = 1;
 	info->numsounds = 1;
 	info->sound[0] = (SSOUND *)Simex::Allocator::Alloc( sizeof( SSOUND ) );
+	if ( !info->sound[0] )
+	{
+		info->numsounds = 0;
+		return;
+	}
 	SIMEX_defaultssound( info->sound[0] );
 	for ( i = 1; i < SIMEX_MAXSOUNDS; i++ )
 	{
@@ -1367,9 +1368,26 @@ int SIMEX_freesinfo( SINFO *info )
 	return 1;
 }
 
+SINFO *SIMEXI_allocatesinfo()
+{
+	SINFO *info = (SINFO *)Simex::Allocator::Alloc( sizeof( SINFO ) );
+	if ( !info )
+		return NULL;
+	SIMEX_defaultsinfo( info );
+	if ( !info->sound[0] )
+	{
+		Simex::Allocator::Free( info );
+		return NULL;
+	}
+	return info;
+}
+
 int SIMEXI_allocatetracks( SSOUND *sound )
 {
 	int i;
+	if ( sound->channels <= 0 || sound->channels > SIMEX_MAXCHANNELS ||
+		 (unsigned int)sound->numsamples > 0x7fffffff / sizeof( short ) )
+		return -1;
 	for ( i = 0; i < sound->channels; i++ )
 	{
 		sound->sample[i] = (short *)Simex::Allocator::Alloc( sound->numsamples * 2 );
@@ -1378,6 +1396,7 @@ int SIMEXI_allocatetracks( SSOUND *sound )
 			for ( i = i - 1; i >= 0; i-- )
 			{
 				Simex::Allocator::Free( sound->sample[i] );
+				sound->sample[i] = NULL;
 			}
 			SIMEXI_setlasterr( "Couldn't allocate memory for audio samples." );
 			return -1;

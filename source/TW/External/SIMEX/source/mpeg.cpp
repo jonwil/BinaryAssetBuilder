@@ -116,14 +116,13 @@ int infompeg( SINSTANCE *instance, SINFO **info, int element )
 		return 0;
 	}
 	gseek( instance->g, SIMEXI_locatempegsync( instance->g ) );
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	pinfo = *info;
 	if ( !pinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( pinfo );
 	sound = pinfo->sound[0];
 	sound->numsamples = 0;
 	finished = 0;

@@ -63,14 +63,13 @@ int infocdxa( SINSTANCE *instance, SINFO **info, int element )
 	}
 	gseek( instance->g, 0 );
 	gread( instance->g, subheader, 4 );
-	*info = (SINFO *)galloc( sizeof( SINFO ) );
+	*info = SIMEXI_allocatesinfo();
 	pinfo = *info;
 	if ( !pinfo )
 	{
 		SIMEXI_setlasterr( "Couldn't allocate memory for an SINFO structure." );
 		return 0;
 	}
-	SIMEX_defaultsinfo( pinfo );
 	sound = pinfo->sound[0];
 	if ( subheader[3] & 1 )
 		sound->channels = 2;

@@ -13,16 +13,17 @@ namespace Utility
 
 ReferencedFileBuffer::ReferencedFileBuffer()
 	: m_Data( gcnew List<unsigned char>() )
-	, m_Positions( new std::map<int, int>() )
+	, m_Positions( gcnew Dictionary<String ^, int>() )
+	, m_Patches( gcnew Dictionary<String ^, int>() )
 {
 }
 
 int ReferencedFileBuffer::AddReference( String ^name, bool isPatch )
 {
-	// SDK bug: a name is known by its GetHashCode, so one whose hash an earlier name has gets that name's position.
-	std::map<int, int>::iterator found = m_Positions->find( name->GetHashCode() );
-	if ( found != m_Positions->end() )
-		return found->second;
+	Dictionary<String ^, int> ^positions = isPatch ? m_Patches : m_Positions;
+	int found;
+	if ( positions->TryGetValue( name, found ) )
+		return found;
 
 	IntPtr ansiName = Marshal::StringToHGlobalAnsi( name );
 	unsigned char *current = (unsigned char *)ansiName.ToPointer();
@@ -38,7 +39,7 @@ int ReferencedFileBuffer::AddReference( String ^name, bool isPatch )
 	m_Data->Add( 0 );
 	Marshal::FreeHGlobal( ansiName );
 
-	m_Positions->insert( std::make_pair( name->GetHashCode(), position ) );
+	positions->Add( name, position );
 	return position;
 }
 

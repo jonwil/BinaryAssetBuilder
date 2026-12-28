@@ -13,9 +13,11 @@ namespace BinaryAssetBuilder
 namespace Utility
 {
 
-// SDK bug: the header is left pointing into the freed buffer, and after a load that fails the properties read it.
 void Manifest::Free()
 {
+	m_pHeader = NULL;
+	m_ReferencedManifests = nullptr;
+	m_PatchManifest = nullptr;
 	m_Assets = nullptr;
 	m_FileName = nullptr;
 	if ( m_pBuffer != NULL )
@@ -55,18 +57,55 @@ bool Manifest::Reload()
 bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths )
 {
 	Free();
+	m_StringHashes->Clear();
+	try
+	{
+		return ReadManifest( fileName, patchSearchPaths, gcnew List<String ^>() );
+	}
+	catch ( Exception ^ )
+	{
+		Free();
+		m_StringHashes->Clear();
+		throw;
+	}
+}
+
+bool Manifest::ReadManifest( String ^fileName, array<String ^> ^patchSearchPaths, List<String ^> ^ancestors )
+{
 	m_FileName = Path::GetFullPath( fileName );
+	for each ( String ^ancestor in ancestors )
+	{
+		if ( String::Equals( ancestor, m_FileName, StringComparison::OrdinalIgnoreCase ) )
+			throw gcnew ArgumentException( "Circular patch manifest reference." );
+	}
 
 	pin_ptr<const wchar_t> nativeFileName = PtrToStringChars( fileName );
 	FILE *file = _wfopen( nativeFileName, L"rb" );
 	if ( file == NULL )
 		return false;
 	fseek( file, 0, SEEK_END );
-	unsigned int fileSize = ftell( file );
+	long fileSize = ftell( file );
+	if ( fileSize < (long)sizeof( AssetStream::ManifestHeader ) )
+	{
+		fclose( file );
+		throw gcnew ArgumentException( "Can't read manifest. Incomplete file header." );
+	}
 	fseek( file, 0, SEEK_SET );
-	m_pBuffer = new char[fileSize];
-	fread( m_pBuffer, fileSize, 1, file );
-	fclose( file );
+	size_t bytesRead;
+	try
+	{
+		m_pBuffer = new char[fileSize];
+		bytesRead = fread( m_pBuffer, 1, fileSize, file );
+	}
+	finally
+	{
+		fclose( file );
+	}
+	if ( bytesRead != (size_t)fileSize )
+	{
+		Free();
+		throw gcnew IOException( "Can't read manifest. Incomplete file." );
+	}
 
 	String ^basePath = Path::Combine( Path::GetDirectoryName( m_FileName ), Path::GetFileNameWithoutExtension( m_FileName ) );
 	LoadStringHashes( basePath );
@@ -90,7 +129,21 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths )
 		m_pHeader->Version = EA::Endian::big_endian( m_pHeader->Version );
 	}
 	if ( m_pHeader->Version < 4 )
+	{
+		Free();
 		throw gcnew ArgumentException( "Can't read manifest. Unsupported file version." );
+	}
+
+	unsigned __int64 size = sizeof( AssetStream::ManifestHeader ) + (unsigned __int64)m_pHeader->AssetCount * sizeof( AssetStream::AssetEntry );
+	size += m_pHeader->AssetReferenceBufferSize;
+	size += m_pHeader->ReferencedManifestNameBufferSize;
+	size += m_pHeader->AssetNameBufferSize;
+	size += m_pHeader->SourceFileNameBufferSize;
+	if ( size > (unsigned __int64)fileSize )
+	{
+		Free();
+		throw gcnew ArgumentException( "Can't read manifest. Incomplete file." );
+	}
 
 	m_Assets = gcnew array<Asset ^>( m_pHeader->AssetCount );
 	AssetStream::AssetEntry *pAssetEntries = (AssetStream::AssetEntry *)pCurrent;
@@ -110,9 +163,15 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths )
 				isPatch = true;
 			pReferencedManifestName++;
 		}
+		char *end = (char *)memchr( pReferencedManifestName, 0, pCurrent - pReferencedManifestName );
+		if ( !end )
+		{
+			Free();
+			throw gcnew ArgumentException( "Can't read manifest. Incomplete reference path." );
+		}
 		String ^path = gcnew String( pReferencedManifestName );
 		referencedManifests->Add( gcnew ReferencedManifest( path, isPatch ) );
-		pReferencedManifestName += path->Length + 1;
+		pReferencedManifestName = end + 1;
 	}
 	m_ReferencedManifests = referencedManifests->ToArray();
 
@@ -141,20 +200,32 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths )
 			pAssetEntry->TypeHash = EA::Endian::big_endian( pAssetEntry->TypeHash );
 		}
 
+		if ( (unsigned __int64)pAssetEntry->AssetReferenceOffset +
+			 (unsigned __int64)pAssetEntry->AssetReferenceCount * sizeof( AssetStream::AssetId ) > m_pHeader->AssetReferenceBufferSize ||
+			 pAssetEntry->NameOffset >= m_pHeader->AssetNameBufferSize ||
+			 !memchr( pAssetNames + pAssetEntry->NameOffset, 0, m_pHeader->AssetNameBufferSize - pAssetEntry->NameOffset ) ||
+			 pAssetEntry->SourceFileNameOffset >= m_pHeader->SourceFileNameBufferSize ||
+			 !memchr( pSourceFileNames + pAssetEntry->SourceFileNameOffset, 0, m_pHeader->SourceFileNameBufferSize - pAssetEntry->SourceFileNameOffset ) )
+		{
+			Free();
+			throw gcnew ArgumentException( "Can't read manifest. Invalid asset entry." );
+		}
+
 		array<ReferenceHandle ^> ^externalReferences = gcnew array<ReferenceHandle ^>( pAssetEntry->AssetReferenceCount );
 		AssetStream::AssetId *pAssetId = (AssetStream::AssetId *)( pAssetReferences + pAssetEntry->AssetReferenceOffset );
 		for ( unsigned int referenceIndex = 0; referenceIndex < pAssetEntry->AssetReferenceCount; referenceIndex++, pAssetId++ )
 		{
+			AssetStream::AssetId id = *pAssetId;
 			if ( m_pHeader->IsBigEndian )
 			{
-				pAssetId->TypeId = EA::Endian::big_endian( pAssetId->TypeId );
-				pAssetId->InstanceId = EA::Endian::big_endian( pAssetId->InstanceId );
+				id.TypeId = EA::Endian::big_endian( id.TypeId );
+				id.InstanceId = EA::Endian::big_endian( id.InstanceId );
 			}
 			externalReferences[referenceIndex] = gcnew ReferenceHandle();
-			externalReferences[referenceIndex]->TypeId = pAssetId->TypeId;
-			externalReferences[referenceIndex]->InstanceId = pAssetId->InstanceId;
-			externalReferences[referenceIndex]->TypeName = StringFromHash( pAssetId->TypeId );
-			externalReferences[referenceIndex]->InstanceName = StringFromHash( pAssetId->InstanceId );
+			externalReferences[referenceIndex]->TypeId = id.TypeId;
+			externalReferences[referenceIndex]->InstanceId = id.InstanceId;
+			externalReferences[referenceIndex]->TypeName = StringFromHash( id.TypeId );
+			externalReferences[referenceIndex]->InstanceName = StringFromHash( id.InstanceId );
 		}
 
 		m_Assets[assetIndex] = gcnew Asset( assetIndex, basePath, pAssetEntry, pAssetNames + pAssetEntry->NameOffset,
@@ -180,13 +251,17 @@ bool Manifest::Load( String ^fileName, array<String ^> ^patchSearchPaths )
 	{
 		if ( referencedManifest->IsPatch )
 		{
+			patchManifest = nullptr;
 			for each ( String ^searchPath in searchPaths )
 			{
 				String ^patchPath = Path::Combine( searchPath, referencedManifest->Path );
 				if ( File::Exists( patchPath ) )
 				{
 					patchManifest = gcnew Manifest();
-					patchManifest->Load( patchPath, patchSearchPaths );
+					ancestors->Add( m_FileName );
+					if ( !patchManifest->ReadManifest( patchPath, patchSearchPaths, ancestors ) )
+						throw gcnew ArgumentException( "Can't read base patch manifest." );
+					ancestors->RemoveAt( ancestors->Count - 1 );
 					break;
 				}
 			}
@@ -249,7 +324,10 @@ void Manifest::LoadStringHashes( String ^basePath )
 	{
 		m_StringHashes->Clear();
 	}
-	reader->Close();
+	finally
+	{
+		reader->Close();
+	}
 }
 
 bool Manifest::IsLoaded::get()

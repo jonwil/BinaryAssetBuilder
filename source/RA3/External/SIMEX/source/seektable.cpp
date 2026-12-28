@@ -95,7 +95,12 @@ void SeekTableEncoder::Column::FindRun( Run &run )
 	run.value = *p;
 	int last = *p;
 	p += stride;
-	// SDK bug: the second row is read even for a single remaining row.
+	if ( mRow + 1 >= mpEncoder->mRows )
+	{
+		run.repeat = false;
+		run.length = 1;
+		return;
+	}
 	run.repeat = *p == last;
 	run.length = 2;
 	last = *p;
@@ -112,8 +117,7 @@ void SeekTableEncoder::Column::FindRun( Run &run )
 	{
 		while ( p < end )
 		{
-			// SDK bug: the bounds test counts two integers instead of two rows.
-			if ( *p == last && p + 2 < end && p[stride] == last && p[stride * 2] == last )
+			if ( *p == last && end - p > 2 * stride && p[stride] == last && p[stride * 2] == last )
 			{
 				--run.length;
 				break;

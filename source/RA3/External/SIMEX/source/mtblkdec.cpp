@@ -429,9 +429,10 @@ int CMTBLKDec::Decode( short *dest[], int samples )
 					++pcmsrc;
 					ReadSample( mRawframes, *pcmsrc, 1 );
 					++pcmsrc;
+					if ( mOffset < 0 || mOffset > 432 || mRawframes < 0 || mRawframes > 432 - mOffset )
+						return -1;
 					mutstate.dataptr = mpSrc + mRawframes * 2 + 4;
 					mpSrc = mutstate.dataptr++;
-					// SDK bug: The raw sample range is not checked against the decoded frame.
 					src = &mutstate.data[mOffset];
 					for ( i = 0; i < mRawframes; ++i )
 					{
