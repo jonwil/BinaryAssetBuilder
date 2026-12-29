@@ -108,6 +108,10 @@ namespace BinaryAssetBuilder.Core
 		{
 			foreach (PluginDescriptor descriptor in plugins)
 			{
+				if (!descriptor.Enabled)
+				{
+					continue;
+				}
 				descriptor.Initialize(platform);
 				IAssetBuilderPlugin plugin = descriptor.Plugin as IAssetBuilderPlugin;
 				if (plugin == null)
@@ -174,8 +178,11 @@ namespace BinaryAssetBuilder.Core
 				{
 					info = plugin.GetExtendedTypeInformation(typeId);
 				}
-				bool useBuildCache = _DefaultUseBuildCache;
-				_BuildCacheMap.TryGetValue(typeId, out useBuildCache);
+				bool useBuildCache;
+				if (!_BuildCacheMap.TryGetValue(typeId, out useBuildCache))
+				{
+					useBuildCache = _DefaultUseBuildCache;
+				}
 				info.UseBuildCache = useBuildCache;
 				_TypeInfoMap.Add(typeId, info);
 			}

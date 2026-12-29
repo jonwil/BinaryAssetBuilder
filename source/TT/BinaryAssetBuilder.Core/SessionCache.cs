@@ -83,7 +83,8 @@ namespace BinaryAssetBuilder.Core
 			{
 				get
 				{
-					return _files;
+					// A project without streams has none.
+					return _files ?? new FileItem[0];
 				}
 				set
 				{
@@ -181,7 +182,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				writer.WriteStartElement("sc");
 				writer.WriteAttributeString("d", string.Format("{0};{1};{2};{3}", Created, Version, DocumentProcessorVersion, AssetCompilersVersion));
-				XmlHelper.WriteCollection(writer, "fic", Files);
+				XmlHelper.WriteCollection(writer, "fic", _files);
 				writer.WriteEndElement();
 			}
 		}
@@ -273,28 +274,31 @@ namespace BinaryAssetBuilder.Core
 				}
 				catch (Exception ex)
 				{
-					try
-					{
-						File.Move(sessionCachePath, sessionCachePath + ".corrupt");
-					}
-					catch
-					{
-					}
-					try
-					{
-						File.Move(sessionCachePath + ".deflate", sessionCachePath + ".deflate.corrupt");
-					}
-					catch
-					{
-					}
-					_Tracer.TraceInfo("Session cache file {1} could not be opened: {0} \nPlease rebuild", ex.Message, sessionCachePath);
-					throw new BinaryAssetBuilderException(ErrorCode.InternalError, "Session cache could not be opened. \nPlease rebuild");
+					_Last = null;
+					SetAside(sessionCachePath);
+					SetAside(sessionCachePath + ".deflate");
+					_Tracer.TraceWarning("Session cache file {1} could not be opened: {0} \nBuilding everything again.", ex.Message, sessionCachePath);
 				}
 			}
 			_cacheFileName = sessionCachePath;
 			if (_Last != null)
 			{
 				_Tracer.TraceInfo("Session cache age is {0} days, {1} hours, {2} minutes.", Age.Days, Age.Hours, Age.Minutes);
+			}
+		}
+
+		private static void SetAside(string path)
+		{
+			try
+			{
+				if (File.Exists(path))
+				{
+					File.Delete(path + ".corrupt");
+					File.Move(path, path + ".corrupt");
+				}
+			}
+			catch (Exception)
+			{
 			}
 		}
 
@@ -368,9 +372,11 @@ namespace BinaryAssetBuilder.Core
 						}
 					}
 					dirtyCount++;
-					if (!checkAll && !knownChangedFiles.Contains(file.HashItem.Path))
+					string changedPath = file.HashItem.Path;
+					if (!checkAll && !knownChangedFiles.Exists(delegate(string known) { return string.Equals(known, changedPath, StringComparison.OrdinalIgnoreCase); }))
 					{
-						throw new BinaryAssetBuilderException(ErrorCode.PathMonitor, "Change went undetected by experimental PathMonitor.  Please notify the Sage Pipeline alias. File: " + file.HashItem.Path);
+						// The file is found dirty here all the same, so the build is right without the monitor.
+						_Tracer.TraceInfo("PathMonitor did not report the change of {0}.", changedPath);
 					}
 				}
 			}
@@ -411,6 +417,8 @@ namespace BinaryAssetBuilder.Core
 				File.Move(fileName, fileName + ".old");
 			}
 			File.Move(fileName + ".tmp", fileName);
+			// LoadCache prefers the compressed file, so the other form must not stay behind.
+			File.Delete(compressed ? CacheFileName : CacheFileName + ".deflate");
 		}
 
 		public virtual bool TryGetFile(string path, string configuration, TargetPlatform platform, out FileHashItem hashItem)

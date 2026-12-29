@@ -110,6 +110,7 @@ class ExpressionLexer extends Lexer;
 
 options
 {
+	k = 2;
 	charVocabulary = '\0'..'\177';
 }
 

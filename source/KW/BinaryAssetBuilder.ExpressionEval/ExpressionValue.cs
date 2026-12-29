@@ -53,7 +53,7 @@ namespace BinaryAssetBuilder.ExpressionEval
 		private void SetFloat(string val)
 		{
 			_ValueType = ValueType.Float;
-			_Float = Convert.ToDouble(val);
+			_Float = Convert.ToDouble(val, _CultureInfo.NumberFormat);
 		}
 
 		private void SetFloat(double val)
@@ -87,11 +87,11 @@ namespace BinaryAssetBuilder.ExpressionEval
 			ExpressionValue value = new ExpressionValue();
 			int intValue;
 			float floatValue;
-			if (int.TryParse(val, out intValue))
+			if (int.TryParse(val, NumberStyles.Integer, value._CultureInfo.NumberFormat, out intValue))
 			{
 				value.SetInteger(intValue);
 			}
-			else if (float.TryParse(val, out floatValue))
+			else if (float.TryParse(val, NumberStyles.Float | NumberStyles.AllowThousands, value._CultureInfo.NumberFormat, out floatValue))
 			{
 				value.SetFloat(floatValue);
 			}
@@ -158,7 +158,7 @@ namespace BinaryAssetBuilder.ExpressionEval
 
 		public void LogicalOr(ExpressionValue rhs)
 		{
-			switch (_ValueType)
+			switch (PromoteToSameType(rhs))
 			{
 			case ValueType.Integer:
 				_Int = (_Int != 0 || rhs._Int != 0) ? 1 : 0;
@@ -176,7 +176,7 @@ namespace BinaryAssetBuilder.ExpressionEval
 
 		public void LogicalAnd(ExpressionValue rhs)
 		{
-			switch (_ValueType)
+			switch (PromoteToSameType(rhs))
 			{
 			case ValueType.Integer:
 				_Int = (_Int != 0 && rhs._Int != 0) ? 1 : 0;

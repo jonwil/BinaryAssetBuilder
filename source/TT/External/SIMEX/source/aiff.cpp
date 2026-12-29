@@ -162,7 +162,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 
 	datalen = readchunktype( instance->g, chunk );
 	if ( datalen < 4 )
+	{
+		SIMEXI_setlasterr( "Couldn't read the FORM chunk." );
 		goto fail;
+	}
 	formsize = datalen;
 	bytesread += 4;
 	Simex::FileHandle::Read( instance->g, aiffid, 4 );
@@ -174,12 +177,18 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	{
 		datalen = readchunktype( instance->g, chunk );
 		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+		{
+			SIMEXI_setlasterr( "Invalid chunk size or unexpected end of file." );
 			goto fail;
+		}
 		if ( !strncmp( (const char *)chunk, "COMM", 4 ) )
 		{
 			if ( datalen < ( aifc ? 22 : 18 ) || datalen > (int)sizeof( comm ) ||
 				 Simex::FileHandle::Read( instance->g, comm, datalen ) != datalen )
+			{
+				SIMEXI_setlasterr( "Invalid COMM chunk." );
 				goto fail;
+			}
 			haveCommon = true;
 			soundout->samplerate = extendedtoint( &comm[8] );
 			soundout->channels = Simex::FileHandle::GetM( comm, 2 );
@@ -201,7 +210,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		else if ( !strncmp( (const char *)chunk, "INST", 4 ) )
 		{
 			if ( datalen != sizeof( instchunk ) || Simex::FileHandle::Read( instance->g, instchunk, datalen ) != datalen )
+			{
+				SIMEXI_setlasterr( "Invalid INST chunk." );
 				goto fail;
+			}
 			startmark = Simex::FileHandle::GetM( &instchunk[10], 2 );
 			lastmark = Simex::FileHandle::GetM( &instchunk[12], 2 );
 			soundout->sustainloopmode = Simex::FileHandle::GetM( &instchunk[8], 2 );
@@ -211,7 +223,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		else if ( !strncmp( (const char *)chunk, "MARK", 4 ) )
 		{
 			if ( datalen < 2 || soundout->nummarkerlists >= SIMEX_MAXMARKERLISTS )
+			{
+				SIMEXI_setlasterr( "Invalid MARK chunk." );
 				goto fail;
+			}
 			markerSizes[soundout->nummarkerlists] = datalen;
 			markptr = (unsigned char *)Simex::Allocator::Alloc( datalen );
 			if ( !markptr )
@@ -221,12 +236,18 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 			}
 			markerblocks[soundout->nummarkerlists++] = markptr;
 			if ( Simex::FileHandle::Read( instance->g, markptr, datalen ) != datalen )
+			{
+				SIMEXI_setlasterr( "Invalid MARK chunk." );
 				goto fail;
+			}
 		}
 		else if ( !strncmp( (const char *)chunk, "APPL", 4 ) )
 		{
 			if ( datalen < 4 )
+			{
+				SIMEXI_setlasterr( "Invalid APPL chunk." );
 				goto fail;
+			}
 			appldata = (unsigned char *)Simex::Allocator::Alloc( datalen );
 			if ( !appldata )
 			{
@@ -234,7 +255,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				goto fail;
 			}
 			if ( Simex::FileHandle::Read( instance->g, appldata, datalen ) != datalen )
+			{
+				SIMEXI_setlasterr( "Invalid APPL chunk." );
 				goto fail;
+			}
 			if ( !strncmp( (const char *)appldata, "User", 4 ) )
 			{
 				applparam.datasize = Simex::FileHandle::GetM( &chunk[4], 4 ) - 4;
@@ -251,10 +275,16 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				unsigned char header[8];
 				soundDataSize = Simex::FileHandle::GetM( &chunk[4], 4 );
 				if ( soundDataSize < 8 || Simex::FileHandle::Read( instance->g, header, 8 ) != 8 )
+				{
+					SIMEXI_setlasterr( "Invalid SSND chunk." );
 					goto fail;
+				}
 				unsigned int offset = Simex::FileHandle::GetM( header, 4 );
 				if ( offset > soundDataSize - 8 )
+				{
+					SIMEXI_setlasterr( "Invalid SSND chunk." );
 					goto fail;
+				}
 				soundDataSize -= offset;
 				Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + datalen - 8 );
 			}
@@ -265,7 +295,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	}
 	while ( bytesread < formsize );
 	if ( !haveCommon || !soundout->samplerate || soundout->channels <= 0 || soundout->channels > SIMEX_MAXCHANNELS )
+	{
+		SIMEXI_setlasterr( "Missing COMM chunk, or invalid channel count or sample rate." );
 		goto fail;
+	}
 	for ( i = 0; i < soundout->nummarkerlists; ++i )
 	{
 		markptr = markerblocks[i];
@@ -281,13 +314,19 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		{
 			int count = Simex::FileHandle::GetM( markptr, 2 );
 			if ( count > SIMEX_MAXMARKERS )
+			{
+				SIMEXI_setlasterr( "Invalid MARK chunk." );
 				goto fail;
+			}
 			pmarker = markptr + 2;
 			for ( j = 0; j < count; ++j )
 			{
 				int remaining = markerSizes[i] - ( pmarker - markptr );
 				if ( remaining < 7 || 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 ) > remaining )
+				{
+					SIMEXI_setlasterr( "Invalid MARK chunk." );
 					goto fail;
+				}
 				if ( (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) <= soundout->numsamples && (int)Simex::FileHandle::GetM( &pmarker[2], 4 ) >= 0 )
 				{
 					if ( Simex::FileHandle::GetM( &instchunk[8], 2 ) == 1 )
@@ -335,7 +374,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	}
 	bytesPerSample = Simex::FileHandle::GetM( &comm[6], 2 ) >> 3;
 	if ( soundDataSize < 8 || !bytesPerSample )
+	{
+		SIMEXI_setlasterr( "Invalid or missing SSND chunk." );
 		goto fail;
+	}
 	if ( (unsigned __int64)soundout->numsamples * soundout->channels * bytesPerSample + 8 != soundDataSize )
 	{
 		SIMEXI_warningcb( "Mismatched CommonChunk::numSampleFrames and SoundDataChunk::ckSize; altering numFrames to match." );
@@ -422,15 +464,21 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 		Simex::FileHandle::Seek( instance->g, 0 );
 	datalen = readchunktype( instance->g, chunk );
 	if ( datalen < 4 )
+	{
+		SIMEXI_setlasterr( "Couldn't read the FORM chunk." );
 		goto exit;
-	formsize = Simex::FileHandle::GetM( &chunk[4], 4 );
+	}
+	formsize = datalen;
 	Simex::FileHandle::Seek( instance->g, Simex::FileHandle::Tell( instance->g ) + 4 );
 	bytesread += 4;
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
 		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+		{
+			SIMEXI_setlasterr( "Invalid chunk size or unexpected end of file." );
 			goto exit;
+		}
 		if ( !strncmp( (const char *)chunk, "SSND", 4 ) )
 		{
 			unsigned char ssndchunk[8];
@@ -441,7 +489,10 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 			}
 			unsigned int offset = Simex::FileHandle::GetM( ssndchunk, 4 );
 			if ( offset > (unsigned int)( datalen - 8 ) )
+			{
+				SIMEXI_setlasterr( "Invalid SSND chunk." );
 				goto exit;
+			}
 			offsets[0] = offset + Simex::FileHandle::Tell( instance->g );
 			success = SIMEXI_importsamples( instance->g, offsets, 0, 0, sound->numsamples, sound->channels, sound->samplerep, 0, compstate,
 				sound->sample, sound );

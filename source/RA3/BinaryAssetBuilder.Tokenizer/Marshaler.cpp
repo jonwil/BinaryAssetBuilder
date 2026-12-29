@@ -98,17 +98,17 @@ namespace Marshaler
 
 void Marshal( const char *text, unsigned short &object, Relo::Tracker &tracker )
 {
-	object = (unsigned short)strtoul( text, NULL, 0 );
+	object = (unsigned short)strtoul( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, int &object, Relo::Tracker &tracker )
 {
-	object = strtol( text, NULL, 0 );
+	object = IsHexadecimal( text ) ? (int)strtoul( text, NULL, 16 ) : strtol( text, NULL, 10 );
 }
 
 void Marshal( const char *text, unsigned int &object, Relo::Tracker &tracker )
 {
-	object = strtoul( text, NULL, 0 );
+	object = strtoul( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, float &object, Relo::Tracker &tracker )
@@ -118,22 +118,22 @@ void Marshal( const char *text, float &object, Relo::Tracker &tracker )
 
 void Marshal( const char *text, unsigned char &object, Relo::Tracker &tracker )
 {
-	object = (unsigned char)strtoul( text, NULL, 0 );
+	object = (unsigned char)strtoul( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, char &object, Relo::Tracker &tracker )
 {
-	object = (char)strtol( text, NULL, 0 );
+	object = (char)strtol( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, signed char &object, Relo::Tracker &tracker )
 {
-	object = (signed char)strtol( text, NULL, 0 );
+	object = (signed char)strtol( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, short &object, Relo::Tracker &tracker )
 {
-	object = (short)strtol( text, NULL, 0 );
+	object = (short)strtol( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 void Marshal( const char *text, float &object, Relo::Tracker &tracker, const TimeTag &tag )

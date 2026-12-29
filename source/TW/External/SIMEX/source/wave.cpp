@@ -54,6 +54,19 @@ void SIMEXI_remapITUToWave( SSOUND *sound )
 	}
 }
 
+// Moves past a chunk's data, and past the pad byte of an odd size if the file has one.
+static bool skipchunk( GSTREAM *g, unsigned int size )
+{
+	__int64 next = gtell( g ) + size;
+	if ( next > glen( g ) )
+		return false;
+	gseek( g, next );
+	unsigned char pad;
+	if ( ( size & 1 ) && gread( g, &pad, 1 ) == 1 && pad != 0 )
+		gseek( g, next );
+	return true;
+}
+
 static int findchunk( GSTREAM *g, unsigned int id, int *count )
 {
 	unsigned char chunk[8];
@@ -78,10 +91,9 @@ static int findchunk( GSTREAM *g, unsigned int id, int *count )
 				currentpos += 12;
 			else
 			{
-				unsigned int size = ggeti( &chunk[4], 4 );
-				if ( (__int64)size + 8 > filelength - currentpos )
+				if ( !skipchunk( g, ggeti( &chunk[4], 4 ) ) )
 					goto notfound;
-				currentpos += size + ( size & 1 ) + 8;
+				currentpos = (int)gtell( g );
 			}
 			gseek( g, currentpos );
 		}
@@ -149,11 +161,8 @@ int iswave( GSTREAM *g )
 		{
 			if ( ggetm( chunkheader, 4 ) != 'fmt ' )
 			{
-				unsigned int size = ggeti( &chunkheader[4], 4 );
-				__int64 next = gtell( g ) + size + ( size & 1 );
-				if ( next > glen( g ) )
+				if ( !skipchunk( g, ggeti( &chunkheader[4], 4 ) ) )
 					break;
-				gseek( g, next );
 			}
 			else
 			{
@@ -203,11 +212,8 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	{
 		if ( ggetm( subchunk, 4 ) != 'fmt ' )
 		{
-			unsigned int size = ggeti( &subchunk[4], 4 );
-			__int64 next = gtell( instance->g ) + size + ( size & 1 );
-			if ( next > glen( instance->g ) )
+			if ( !skipchunk( instance->g, ggeti( &subchunk[4], 4 ) ) )
 				break;
-			gseek( instance->g, next );
 		}
 		else
 		{
@@ -291,7 +297,10 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		goto fail;
 	}
 	if ( ggeti( &subchunk[4], 4 ) > glen( instance->g ) - gtell( instance->g ) )
+	{
+		SIMEXI_setlasterr( "The data chunk is longer than the file." );
 		goto fail;
+	}
 	sound->samplerate = ggeti( &wfmt[12], 4 );
 	sound->numsamples = ggeti( &subchunk[4], 4 ) / sound->channels;
 	if ( ggeti( &wfmt[22], 2 ) == 8 )

@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using BinaryAssetBuilder.Core;
 
@@ -32,7 +33,14 @@ namespace BinaryAssetBuilder.ExpressionEval
 			ExpressionLexer lexer = new ExpressionLexer(new StringReader(expression));
 			ExpressionParser parser = new ExpressionParser(lexer);
 			parser.SetEvaluator(this);
-			return parser.expr().AsString();
+			try
+			{
+				return parser.expr().AsString();
+			}
+			catch (Exception error)
+			{
+				throw new BinaryAssetBuilderException(error, ErrorCode.ExpressionEvaluationError, "Unable to evaluate '{0}' in '{1}'", expression, _Document.SourcePath);
+			}
 		}
 
 		public void EvaluateDefinition(Definition definition)
@@ -43,10 +51,7 @@ namespace BinaryAssetBuilder.ExpressionEval
 			}
 			if (definition.OriginalValue.Length > 0 && definition.OriginalValue[0] == '=')
 			{
-				ExpressionLexer lexer = new ExpressionLexer(new StringReader(definition.OriginalValue));
-				ExpressionParser parser = new ExpressionParser(lexer);
-				parser.SetEvaluator(this);
-				definition.EvaluatedValue = parser.expr().AsString();
+				definition.EvaluatedValue = Evaluate(definition.OriginalValue);
 			}
 			else
 			{

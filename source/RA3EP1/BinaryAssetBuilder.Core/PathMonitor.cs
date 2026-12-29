@@ -30,7 +30,9 @@ namespace BinaryAssetBuilder.Core
 			{
 				string path = pathsToMonitor[i];
 				FileSystemWatcher watcher = new FileSystemWatcher(path);
+				watcher.IncludeSubdirectories = true;
 				watcher.Changed += OnChanged;
+				watcher.Created += OnChanged;
 				watcher.Deleted += OnChanged;
 				watcher.Renamed += OnRenamed;
 				watcher.Error += OnError;
@@ -42,14 +44,21 @@ namespace BinaryAssetBuilder.Core
 
 		private void OnChanged(object source, FileSystemEventArgs e)
 		{
-			_NumEvents++;
-			_ChangedFiles.Add(e.FullPath);
+			lock (_ChangedFiles)
+			{
+				_NumEvents++;
+				_ChangedFiles.Add(e.FullPath);
+			}
 		}
 
 		private void OnRenamed(object source, RenamedEventArgs e)
 		{
-			_NumEvents++;
-			_ChangedFiles.Add(e.OldFullPath);
+			lock (_ChangedFiles)
+			{
+				_NumEvents++;
+				_ChangedFiles.Add(e.OldFullPath);
+				_ChangedFiles.Add(e.FullPath);
+			}
 		}
 
 		private void OnError(object source, ErrorEventArgs e)
@@ -67,8 +76,11 @@ namespace BinaryAssetBuilder.Core
 
 		public void Reset()
 		{
-			_NumEvents = 0;
-			_ChangedFiles.Clear();
+			lock (_ChangedFiles)
+			{
+				_NumEvents = 0;
+				_ChangedFiles.Clear();
+			}
 		}
 
 		public bool IsResultTrustable()
@@ -88,7 +100,10 @@ namespace BinaryAssetBuilder.Core
 				return new List<string>();
 			}
 			Thread.Sleep(100);
-			return new List<string>(_ChangedFiles);
+			lock (_ChangedFiles)
+			{
+				return new List<string>(_ChangedFiles);
+			}
 		}
 	}
 }

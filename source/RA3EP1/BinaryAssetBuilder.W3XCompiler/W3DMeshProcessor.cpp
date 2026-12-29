@@ -207,6 +207,45 @@ const DataHandler DataHandlers_PS3[] =
 	{ RNA::ELEMENTNAME_BLENDINDICES, RNA::ELEMENTFORMAT_4U8, sizeof( unsigned char ), ConvertBlendIndex }
 };
 
+// Every channel is read for as many vertices as the first positions have.
+static void CheckNumElements( unsigned int count, unsigned int numVertices, const char *channel )
+{
+	if ( count < numVertices )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::XmlFormattingError, "The mesh has {0} vertices but only {1} {2}.", numVertices, count, gcnew System::String( channel ) );
+}
+
+static void CheckVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pipelineData )
+{
+	if ( !pipelineData.m_Vertices.m_count )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::XmlFormattingError, "The mesh has no vertices." );
+	unsigned int numVertices = pipelineData.m_Vertices.m_items[0].m_V.m_count;
+	for ( unsigned int i = 0; i < pipelineData.m_Vertices.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_Vertices.m_items[i].m_V.m_count, numVertices, "positions for the second bone" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_Normals.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_Normals.m_items[i].m_N.m_count, numVertices, "normals" );
+	}
+	if ( pipelineData.m_VertexColors )
+		CheckNumElements( pipelineData.m_VertexColors->m_C.m_count, numVertices, "colors" );
+	if ( pipelineData.m_Tangents && pipelineData.m_Binormals )
+	{
+		CheckNumElements( pipelineData.m_Tangents->m_T.m_count, numVertices, "tangents" );
+		CheckNumElements( pipelineData.m_Binormals->m_B.m_count, numVertices, "binormals" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_TexCoords.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_TexCoords.m_items[i].m_T.m_count, numVertices, "texture coordinates" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_BoneInfluences.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_BoneInfluences.m_items[i].m_I.m_count, numVertices, "bone influences" );
+	}
+	if ( pipelineData.m_BoneInfluences.m_count > pipelineData.m_Vertices.m_count )
+		System::Console::WriteLine( "Warning: The mesh has {0} bone influences for each vertex but only {1} positions. The other influences are left out.", pipelineData.m_BoneInfluences.m_count, pipelineData.m_Vertices.m_count );
+}
+
 void DetermineVertexDataContents( const SageBinaryData::W3DMeshPipelineVertexData &pipelineData, eastl::vector<DataMapping> &mappings )
 {
 	mappings.clear();
@@ -279,6 +318,9 @@ void ComputeBoneMappingTable( const SageBinaryData::W3DMeshPipelineVertexData &p
 			bones.insert( influences.m_items[j].m_Bone );
 		}
 	}
+	// The vertices hold the index into the table as one byte.
+	if ( bones.size() > 256 )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::InvalidArgument, "The mesh uses {0} bones. The limit is 256.", (unsigned int)bones.size() );
 	if ( !bones.empty() )
 	{
 		boneMappingTable.clear();
@@ -296,6 +338,7 @@ void ComputeBoneMappingTable( const SageBinaryData::W3DMeshPipelineVertexData &p
 void BuildVertexDeclaration( const eastl::vector<DataMapping> &mappings, Relo::String<char> &declaration, const DataHandler *dataHandlers, Relo::Tracker &tracker, TargetPlatform platform )
 {
 	char buffer[512];
+	ASSERT_THROW( mappings.size() <= 32 );
 	char *text = buffer;
 	for ( eastl::vector<DataMapping>::const_iterator m = mappings.begin(); m != mappings.end(); ++m )
 	{
@@ -340,6 +383,7 @@ void BuildVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pipelineD
 	else if ( platform == TargetPlatform::PlayStation3 )
 		dataHandlers = DataHandlers_PS3;
 
+	CheckVertexData( pipelineData );
 	eastl::vector<DataMapping> mappings;
 	DetermineVertexDataContents( pipelineData, mappings );
 	int vertexSize = DetermineVertexDataLayout( mappings, dataHandlers, tracker, endian, platform );
@@ -377,6 +421,7 @@ void BuildVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pipelineD
 	tracker.Pop();
 
 	BuildVertexDeclaration( mappings, outputData.m_VertexDeclaration, dataHandlers, tracker, platform );
+	outputData.m_VertexDeclaration.m_length = endian.EndianToPlatform( outputData.m_VertexDeclaration.m_length );
 
 	outputData.m_BoneMappingTable.m_count = endian.EndianToPlatform( boneMappingTable.size() );
 	tracker.Push( &outputData.m_BoneMappingTable.m_items, boneMappingTable.size() );

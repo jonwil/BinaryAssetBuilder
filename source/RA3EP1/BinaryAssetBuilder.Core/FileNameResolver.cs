@@ -36,11 +36,11 @@ namespace BinaryAssetBuilder.Core
 			if (absoluteUri.Scheme == "data" || absoluteUri.Scheme == "art" || absoluteUri.Scheme == "audio")
 			{
 				path = FileNameResolver.ResolvePath(_BaseDirectory, absoluteUri.OriginalString);
-				absoluteUri = new Uri(string.Format("file://{0}", path));
+				absoluteUri = new Uri(path);
 			}
 			else if (absoluteUri.Scheme == "file")
 			{
-				StringBuilder relativePath = new StringBuilder(256);
+				StringBuilder relativePath = new StringBuilder(260);
 				if (PathRelativePathTo(relativePath, _BaseDirectory, 16, absoluteUri.LocalPath, 128))
 				{
 					sourceUri = relativePath.ToString();
@@ -102,7 +102,7 @@ namespace BinaryAssetBuilder.Core
 				{
 					if (parts.Length > 2)
 					{
-						throw new BinaryAssetBuilderException(ErrorCode.IllegalPath, "An illegal path {0} is used as a reference to another asset or document.", baseDirectory);
+						throw new BinaryAssetBuilderException(ErrorCode.IllegalPath, "An illegal path {0} is used as a reference to another asset or document.", targetPath);
 					}
 					string relativePath = parts[1].Replace('/', '\\');
 					string alias = parts[0].ToLower();
@@ -112,7 +112,7 @@ namespace BinaryAssetBuilder.Core
 						{
 							foreach (string artPath in Settings.Current.ArtPaths)
 							{
-								string directory = (artPath == "*") ? baseDirectory : Path.Combine(artPath, relativePath.Substring(0, 2));
+								string directory = (artPath == "*") ? baseDirectory : Path.Combine(artPath, relativePath.Substring(0, Math.Min(2, relativePath.Length)));
 								if (!string.IsNullOrEmpty(Settings.Current.Postfix))
 								{
 									string postfixedName = string.Format("{0}_{1}{2}", Path.GetFileNameWithoutExtension(relativePath), Settings.Current.Postfix, Path.GetExtension(relativePath));
@@ -156,18 +156,29 @@ namespace BinaryAssetBuilder.Core
 			return result;
 		}
 
-		public static string GetDataRoot(string filename)
+		// The path of a file relative to a folder, or null if the file is not in it.
+		private static string GetPathBelow(string directory, string filename)
 		{
-			string dataRoot = "";
+			if (string.IsNullOrEmpty(directory))
+			{
+				return null;
+			}
+			string prefix = directory.TrimEnd('\\', '/') + "\\";
+			return filename.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? filename.Substring(prefix.Length) : null;
+		}
+
+		// The path of a file relative to the first data path that holds it, or null if none does.
+		public static string GetPathFromRoot(string filename)
+		{
 			foreach (string dataPath in Settings.Current.DataPaths)
 			{
-				if (filename.StartsWith(dataPath, StringComparison.InvariantCultureIgnoreCase))
+				string pathFromRoot = GetPathBelow(dataPath, filename);
+				if (pathFromRoot != null)
 				{
-					dataRoot = dataPath;
-					break;
+					return pathFromRoot;
 				}
 			}
-			return dataRoot;
+			return null;
 		}
 
 		private static string SearchPaths(string baseDirectory, string path, string[] includePaths)

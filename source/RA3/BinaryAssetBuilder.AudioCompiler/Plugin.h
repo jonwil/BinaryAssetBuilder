@@ -259,40 +259,25 @@ public:
 
 	bool ParsePathMusicHeaderLine( const char *defineType, const char *line, const char *name, int *foundID )
 	{
-		eastl::string lineString( line );
-		static const eastl::string defineString( "#define" );
-		eastl::string defineTypeString( defineType );
-		static const eastl::string spaceString( " " );
-		static const eastl::string hexNumberPrefixString( "0x" );
-		eastl::string nameString( name );
-
-		if ( lineString.find( defineString ) == eastl::string::npos )
+		char foundName[512];
+		int length = 0;
+		if ( sscanf( line, " #define %511s%n", foundName, &length ) != 1 )
 		{
 			return false;
 		}
-		int typeStart = lineString.find( defineTypeString );
-		if ( typeStart == -1 )
+		size_t typeLength = strlen( defineType );
+		if ( strncmp( foundName, defineType, typeLength ) != 0 || strcmp( foundName + typeLength, name ) != 0 )
 		{
 			return false;
 		}
-		int nameEnd = lineString.find( spaceString, typeStart );
-		if ( nameEnd == -1 )
+		// The value comes before any comment, which can hold numbers of its own.
+		const char *value = strpbrk( line + length, "0123456789/" );
+		if ( !value || *value == '/' )
 		{
 			return false;
 		}
-		int nameStart = defineTypeString.length() + typeStart;
-		int nameLength = nameEnd - nameStart;
-		eastl::string foundName = lineString.substr( nameStart, nameLength );
-		if ( foundName != nameString )
-		{
-			return false;
-		}
-		int hexStart = lineString.find( hexNumberPrefixString );
-		if ( hexStart == -1 )
-		{
-			return false;
-		}
-		*foundID = strtol( lineString.c_str() + hexStart, NULL, 16 );
+		// Not strtol, which turns every number from 0x80000000 on into 0x7fffffff.
+		*foundID = (int)strtoul( value, NULL, 0 );
 		return true;
 	}
 
@@ -340,10 +325,10 @@ public:
 		}
 		else
 		{
-			char line[512];
-			while ( headerStream.getline( line, 512 ) )
+			std::string line;
+			while ( std::getline( headerStream, line ) )
 			{
-				if ( ParsePathMusicHeaderLine( "PATH_TRACK_", line, name, &handle ) )
+				if ( ParsePathMusicHeaderLine( "PATH_TRACK_", line.c_str(), name, &handle ) )
 				{
 					break;
 				}
@@ -386,10 +371,10 @@ public:
 		}
 		else
 		{
-			char line[512];
-			while ( headerStream.getline( line, 512 ) )
+			std::string line;
+			while ( std::getline( headerStream, line ) )
 			{
-				if ( ParsePathMusicHeaderLine( "PATH_EVENT_", line, name, &eventID ) )
+				if ( ParsePathMusicHeaderLine( "PATH_EVENT_", line.c_str(), name, &eventID ) )
 				{
 					break;
 				}
@@ -493,12 +478,27 @@ public:
 			File::Delete( declaration->CustomDataPath );
 		}
 		File::Copy( file, declaration->CustomDataPath );
+		File::SetAttributes( declaration->CustomDataPath, File::GetAttributes( declaration->CustomDataPath ) & ~FileAttributes::ReadOnly );
 
 		Marshaler::EndianCorrect( *runtime, endian );
 		FinalizeTracker( runtimeTracker, endian, buffer );
 		return buffer;
 	}
 
+
+	// The rate the codec can hold. SIMEX_write would resample to it as well, but only after the runtime data was filled in.
+	static int GetSupportedSampleRate( int compression, int sampleRate )
+	{
+		if ( compression == 28 )
+		{
+			return sampleRate > 48000 ? 48000 : sampleRate;
+		}
+		if ( compression != 31 )
+		{
+			return sampleRate;
+		}
+		return sampleRate <= 16000 ? 16000 : sampleRate <= 22050 ? 22050 : sampleRate <= 24000 ? 24000 : sampleRate <= 32000 ? 32000 : sampleRate <= 44100 ? 44100 : 48000;
+	}
 
 	AssetBuffer ^ProcessAudioFileInstance( InstanceDeclaration ^declaration )
 	{
@@ -640,20 +640,20 @@ public:
 		runtime->m_HeaderData = NULL;
 		runtime->m_HeaderDataSize = 0;
 
-		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
-		const char *fileName = (const char *)filePointer.ToPointer();
-		if ( !fileName )
+		if ( !File::Exists( file ) )
 		{
 			Console::WriteLine( "Warning: Couldn't open audio file \"{0}\".", file );
 			return nullptr;
 		}
+		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
+		const char *fileName = (const char *)filePointer.ToPointer();
 
 		int format = SIMEX_id( fileName, 0 );
 		if ( format != 1 && format != 0 )
 			Marshal::FreeHGlobal( filePointer );
 		if ( format < 0 )
 		{
-			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. (Error: {1})", file, GetLastSIMEXError() );
+			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. It is damaged or not a WAVE or AIFF file.", file );
 			return nullptr;
 		}
 		if ( format != 1 && format != 0 )
@@ -732,14 +732,14 @@ public:
 					m_Tracer->TraceNote( "Setting compression quality to {0}. ", quality );
 				}
 
-				if ( sampleRateSetting && info->sound[0]->samplerate != *sampleRateSetting )
+				if ( sampleRateSetting && ( *sampleRateSetting < 400 || *sampleRateSetting > 96000 ) )
 				{
-					int sampleRate = *sampleRateSetting;
-					if ( sampleRate < 400 || sampleRate > 96000 )
-					{
-						throw gcnew BinaryAssetBuilderException( ErrorCode::InvalidArgument, "Audio file {0}: Sample rate must be between 400 and 96000", declaration );
-					}
-					m_Tracer->TraceNote( "Resampling from {0} to {1} ", info->sound[0]->samplerate, *sampleRateSetting );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InvalidArgument, "Audio file {0}: Sample rate must be between 400 and 96000", declaration );
+				}
+				int sampleRate = GetSupportedSampleRate( compression, sampleRateSetting ? *sampleRateSetting : info->sound[0]->samplerate );
+				if ( info->sound[0]->samplerate != sampleRate )
+				{
+					m_Tracer->TraceNote( "Resampling from {0} to {1} ", info->sound[0]->samplerate, sampleRate );
 
 					SIMEXFILTERABOUT *about = SIMEX_filterabout( SIMEX_FILTER_RESAMPLE );
 					SIMEXFILTERPARAM *params = new SIMEXFILTERPARAM[about->paramcount];
@@ -772,7 +772,8 @@ public:
 				if ( info->sound[0] )
 				{
 					runtime->m_NumberOfChannels = info->sound[0]->channels;
-					runtime->m_NumberOfSamples = info->sound[0]->numsamples;
+					// A looped sound is written up to the end of its loop.
+					runtime->m_NumberOfSamples = info->sound[0]->loopstart >= 0 ? info->sound[0]->loopend + 1 : info->sound[0]->numsamples;
 					runtime->m_SampleRate = info->sound[0]->samplerate;
 					if ( runtime->m_NumberOfChannels != 1 && runtime->m_NumberOfChannels != 2 && runtime->m_NumberOfChannels != 4 && runtime->m_NumberOfChannels != 6 )
 					{
@@ -804,6 +805,10 @@ public:
 			Marshal::FreeHGlobal( headerFilePointer );
 			headerFilePointer = IntPtr::Zero;
 			headerFileName = NULL;
+			if ( !headerStream )
+			{
+				throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error reading \"{0}\".", headerFile );
+			}
 			AutoGSTREAMCloser headerStreamCloser( headerStream );
 
 			unsigned int headerSize = (int)glen( headerStream );

@@ -36,18 +36,7 @@ namespace BinaryAssetBuilder.Core
 				audioPaths = configuration.AudioPaths;
 				dataPaths = configuration.DataPaths;
 				settings.Postfix = configuration.Postfix;
-				if (configuration.AppendPostfixToStream && configuration.StreamPostfix == null && !string.IsNullOrEmpty(configuration.Postfix))
-				{
-					settings.StreamPostfix = "_" + configuration.Postfix;
-				}
-				else if (configuration.StreamPostfix == null)
-				{
-					settings.StreamPostfix = "";
-				}
-				else
-				{
-					settings.StreamPostfix = configuration.StreamPostfix;
-				}
+				settings.StreamPostfix = configuration.GetStreamPostfix();
 			}
 			else
 			{
@@ -85,9 +74,14 @@ namespace BinaryAssetBuilder.Core
 			{
 				anchorPath = Path.GetDirectoryName(anchorPath);
 			}
-			if (!Path.IsPathRooted(settings.DataRoot))
+			if (string.IsNullOrEmpty(settings.DataRoot))
 			{
-				settings.DataRoot = Path.GetFullPath(Path.Combine(anchorPath, settings.DataRoot));
+				throw new BinaryAssetBuilderException(ErrorCode.InvalidArgument, "Data root not set in application configuration file.");
+			}
+			settings.DataRoot = Path.GetFullPath(Path.Combine(anchorPath, settings.DataRoot));
+			if (!string.IsNullOrEmpty(settings.InputPath))
+			{
+				settings.InputPath = Path.GetFullPath(settings.InputPath);
 			}
 			if (!Path.IsPathRooted(settings.SchemaPath))
 			{
@@ -105,7 +99,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				settings.BuildCacheDirectory = Path.Combine(settings.OutputDirectory, "cache");
 			}
-			if (settings.SessionCache && string.IsNullOrEmpty(settings.SessionCacheDirectory))
+			if (string.IsNullOrEmpty(settings.SessionCacheDirectory))
 			{
 				settings.SessionCacheDirectory = settings.OutputDirectory;
 			}
@@ -120,7 +114,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				if (paths[i] != "*")
 				{
-					paths[i] = ShPath.Canonicalize(Path.Combine(Settings.Current.DataRoot, paths[i]));
+					paths[i] = ShPath.Canonicalize(Path.Combine(Settings.Current.DataRoot, paths[i]).Replace('/', '\\'));
 				}
 			}
 			return paths;

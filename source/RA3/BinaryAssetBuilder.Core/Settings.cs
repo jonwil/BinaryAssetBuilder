@@ -113,6 +113,15 @@ namespace BinaryAssetBuilder
 			}
 		}
 
+		public string GetStreamPostfix()
+		{
+			if (_StreamPostfix != null)
+			{
+				return _StreamPostfix;
+			}
+			return _AppendPostfixToStream && !string.IsNullOrEmpty(_Postfix) ? "_" + _Postfix : "";
+		}
+
 		public object Clone()
 		{
 			return MemberwiseClone();

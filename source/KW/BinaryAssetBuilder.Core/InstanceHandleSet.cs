@@ -4,11 +4,11 @@ using System.Collections.ObjectModel;
 namespace BinaryAssetBuilder.Core
 {
 	[Serializable]
-	public class InstanceHandleSet : KeyedCollection<int, InstanceHandle>
+	public class InstanceHandleSet : KeyedCollection<InstanceHandle, InstanceHandle>
 	{
-		protected override int GetKeyForItem(InstanceHandle item)
+		protected override InstanceHandle GetKeyForItem(InstanceHandle item)
 		{
-			return item.GetHashCode();
+			return item;
 		}
 
 		public bool TryAdd(InstanceHandle handle)

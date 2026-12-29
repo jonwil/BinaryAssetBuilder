@@ -138,6 +138,7 @@ SUPPLIED = ['antlr.runtime.dll', 'Mvp.Xml.dll', 'LICENSE.ANTLR.txt', 'LICENSE.Mv
 TW_CLR = ['/Od', '/Ob1', '/Oi', '/Os', '/GF', '/DNDEBUG', '/Z7']
 RA3_CLR = ['/O2', '/D_SECURE_SCL=0', '/Zc:wchar_t-', '/GS-', '/DNDEBUG', '/Z7']
 CLR_FLAGS = {'TW': TW_CLR, 'KW': TW_CLR, 'RA3': RA3_CLR, 'RA3EP1': RA3_CLR, 'TT': RA3_CLR}
+OPTIMISATION = ['/O2', '/Ob1', '/Oi', '/Os']
 CLR_REFERENCES = ['System.Data.dll', 'System.dll', 'System.Xml.dll']
 NETFX_RELEASES = {
     'TW': '2.0.50727.42',
@@ -358,13 +359,14 @@ OPTIONS = {
     'DebugInformationFormat': {'0': None, '1': '/Z7', '3': '/Z7'},  # 3 is /Zi: see CLR_FLAGS
 }
 DEFAULTS = {'ExceptionHandling': '1', 'RuntimeLibrary': '0'}
+DEBUG = {'Optimization': '0', 'InlineFunctionExpansion': '1', 'OmitFramePointers': 'false', 'DebugInformationFormat': '1'}
 ELSEWHERE = {'Name', 'AdditionalIncludeDirectories'}
 
 
-def options(project, own):
+def options(project, own, debug):
     """The options for a file with settings of its own in a project."""
     flags = []
-    for setting, value in {**DEFAULTS, **project.settings, **own}.items():
+    for setting, value in {**DEFAULTS, **project.settings, **own, **(DEBUG if debug else {})}.items():
         if setting == 'PreprocessorDefinitions':
             flags += [f'/D{name}' for name in re.split('[;,]', value) if name]
         elif setting in OPTIONS and value in OPTIONS[setting]:
@@ -465,7 +467,10 @@ class Builder:
         # The folders searched before the system's: /I comes ahead of INCLUDE.
         own = [relative(project.folder / 'External')] if (project.folder / 'External').is_dir() else []
         includes = [f'/I{path}' for path in before + project.includes() + own]
-        flags = ['/Od', '/Z7'] if self.debug else CLR_FLAGS[self.sdk]
+        flags = CLR_FLAGS[self.sdk]
+        if self.debug:
+            # The others decide what a type looks like, which the native libraries have to agree on.
+            flags = ['/Od'] + [flag for flag in flags if flag not in OPTIMISATION + ['/Od']]
         references = [f'/FU{name}' for name in CLR_REFERENCES]
         references += [f'/FU{relative(self.file(name))}' for name in assembly.references]
         compiler, linker, embedder = (programs(studio) / name for name in ('cl.exe', 'link.exe', 'mt.exe'))
@@ -520,7 +525,7 @@ class Builder:
                 target = work / (file.stem + '.obj')
                 objects.append(target)
                 jobs.append(([programs(studio) / 'cl.exe', response(target.with_suffix('.rsp'), [
-                    '/nologo', '/c', '/W0', *options(project, own), *includes, f'/Fo{relative(target)}', relative(file)])], env))
+                    '/nologo', '/c', '/W0', *options(project, own, self.debug), *includes, f'/Fo{relative(target)}', relative(file)])], env))
             compile_all(jobs)
             library = work / (project.name + '.lib')
             run([programs(studio) / 'lib.exe', response(work / 'lib.rsp', ['/nologo', f'/OUT:{relative(library)}', *map(relative, objects)])], env)
@@ -535,11 +540,14 @@ def selected(sdk, names, builder):
         return assemblies
     known = {assembly.name: assembly for assembly in assemblies}
     wanted = {name for name in names if name in known}
+    seen = set()
 
     def need(name):
         for reference in known[name].references:
-            if reference in known and reference not in wanted and not builder.file(reference).is_file():
-                wanted.add(reference)
+            if reference in known and reference not in seen:
+                seen.add(reference)
+                if not builder.file(reference).is_file():
+                    wanted.add(reference)
                 need(reference)
     for name in list(wanted):
         need(name)
@@ -565,6 +573,9 @@ def main():
     if unknown:
         fail(f'No assembly {", ".join(unknown)}. There are:\n  ' + '\n  '.join(
             sorted({assembly.name for sdk in sdks for assembly in ASSEMBLIES[sdk]})))
+    if arguments.assembly:
+        # A game without any of these assemblies is left alone, also by --clean.
+        sdks = [sdk for sdk in sdks if any(assembly.name in arguments.assembly for assembly in ASSEMBLIES[sdk])]
     out = Path(os.path.abspath(arguments.out))
     started, count = time.time(), 0
     for sdk in sdks:

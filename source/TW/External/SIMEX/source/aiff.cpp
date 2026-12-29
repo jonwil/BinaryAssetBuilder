@@ -182,7 +182,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 
 	datalen = readchunktype( instance->g, chunk );
 	if ( datalen < 4 )
+	{
+		SIMEXI_setlasterr( "Couldn't read the FORM chunk." );
 		goto fail;
+	}
 	formsize = datalen;
 	bytesread += 4;
 	gread( instance->g, aiffid, 4 );
@@ -195,13 +198,19 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	{
 		datalen = readchunktype( instance->g, chunk );
 		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+		{
+			SIMEXI_setlasterr( "Invalid chunk size or unexpected end of file." );
 			goto fail;
+		}
 		switch ( ggetm( chunk, 4 ) )
 		{
 			case 'COMM':
 				if ( datalen < ( fileformat == 'AIFC' ? 22 : 18 ) || datalen > (int)sizeof( comm ) ||
 					 gread( instance->g, comm, datalen ) != datalen )
+				{
+					SIMEXI_setlasterr( "Invalid COMM chunk." );
 					goto fail;
+				}
 				haveCommon = true;
 				soundout->samplerate = extendedtoint( &comm[8] );
 				soundout->channels = ggetm( comm, 2 );
@@ -222,7 +231,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				break;
 			case 'INST':
 				if ( datalen != sizeof( instchunk ) || gread( instance->g, instchunk, datalen ) != datalen )
+				{
+					SIMEXI_setlasterr( "Invalid INST chunk." );
 					goto fail;
+				}
 				startmark = ggetm( &instchunk[10], 2 );
 				lastmark = ggetm( &instchunk[12], 2 );
 				soundout->sustainloopmode = ggetm( &instchunk[8], 2 );
@@ -231,7 +243,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				break;
 			case 'MARK':
 				if ( datalen < 2 || soundout->nummarkerlists >= SIMEX_MAXMARKERLISTS )
+				{
+					SIMEXI_setlasterr( "Invalid MARK chunk." );
 					goto fail;
+				}
 				markerSizes[soundout->nummarkerlists] = datalen;
 				markptr = (unsigned char *)galloc( datalen );
 				if ( !markptr )
@@ -241,11 +256,17 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 				}
 				markerblocks[soundout->nummarkerlists++] = markptr;
 				if ( gread( instance->g, markptr, datalen ) != datalen )
+				{
+					SIMEXI_setlasterr( "Invalid MARK chunk." );
 					goto fail;
+				}
 				break;
 			case 'APPL':
 				if ( datalen < 4 )
+				{
+					SIMEXI_setlasterr( "Invalid APPL chunk." );
 					goto fail;
+				}
 				appldata = (unsigned char *)galloc( datalen );
 				if ( !appldata )
 				{
@@ -253,7 +274,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 					goto fail;
 				}
 				if ( gread( instance->g, appldata, datalen ) != datalen )
+				{
+					SIMEXI_setlasterr( "Invalid APPL chunk." );
 					goto fail;
+				}
 				if ( ggetm( appldata, 4 ) == 'User' )
 				{
 					applparam.datasize = ggetm( &chunk[4], 4 ) - 4;
@@ -271,7 +295,10 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 	}
 	while ( bytesread < formsize );
 	if ( !haveCommon || !soundout->samplerate || soundout->channels <= 0 || soundout->channels > SIMEX_MAXCHANNELS )
+	{
+		SIMEXI_setlasterr( "Missing COMM chunk, or invalid channel count or sample rate." );
 		goto fail;
+	}
 	for ( i = 0; i < soundout->nummarkerlists; ++i )
 	{
 		markptr = markerblocks[i];
@@ -287,13 +314,19 @@ int siinfoaiff( SINSTANCE *instance, SINFO **info, int element, int seekstart )
 		{
 			int count = ggetm( markptr, 2 );
 			if ( count > SIMEX_MAXMARKERS )
+			{
+				SIMEXI_setlasterr( "Invalid MARK chunk." );
 				goto fail;
+			}
 			pmarker = markptr + 2;
 			for ( j = 0; j < count; ++j )
 			{
 				int remaining = markerSizes[i] - ( pmarker - markptr );
 				if ( remaining < 7 || 7 + pmarker[6] + ( ( pmarker[6] + 1 ) & 1 ) > remaining )
+				{
+					SIMEXI_setlasterr( "Invalid MARK chunk." );
 					goto fail;
+				}
 				if ( (int)ggetm( &pmarker[2], 4 ) <= soundout->numsamples && (int)ggetm( &pmarker[2], 4 ) >= 0 )
 				{
 					if ( ggetm( &instchunk[8], 2 ) == 1 )
@@ -420,25 +453,37 @@ int sireadaiff( SINSTANCE *instance, SINFO *info, int element, int seekstart )
 		gseek( instance->g, 0 );
 	datalen = readchunktype( instance->g, chunk );
 	if ( datalen < 4 )
+	{
+		SIMEXI_setlasterr( "Couldn't read the FORM chunk." );
 		goto exit;
-	formsize = ggetm( &chunk[4], 4 );
+	}
+	formsize = datalen;
 	gseek( instance->g, gtell( instance->g ) + 4 );
 	bytesread += 4;
 	do
 	{
 		datalen = readchunktype( instance->g, chunk );
 		if ( datalen < 0 || datalen > formsize - bytesread - 8 )
+		{
+			SIMEXI_setlasterr( "Invalid chunk size or unexpected end of file." );
 			goto exit;
+		}
 		switch ( ggetm( chunk, 4 ) )
 		{
 			case 'SSND':
 			{
 				unsigned char header[8];
 				if ( datalen < 8 || gread( instance->g, header, 8 ) != 8 )
+				{
+					SIMEXI_setlasterr( "Invalid SSND chunk." );
 					goto exit;
+				}
 				unsigned int offset = ggetm( header, 4 );
 				if ( offset > (unsigned int)( datalen - 8 ) )
+				{
+					SIMEXI_setlasterr( "Invalid SSND chunk." );
 					goto exit;
+				}
 				offsets[0] = gtell( instance->g ) + offset;
 				success = SIMEXI_importsamples( instance->g, offsets, 0, 0, sound->numsamples, sound->channels, sound->samplerep, 0, compstate,
 					sound->sample, sound );

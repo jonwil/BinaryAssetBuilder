@@ -795,8 +795,10 @@ int SIMEX_write( SINSTANCE *instance, SINFO *info, int element )
 	}
 	if ( orig )
 	{
-		SIMEX_copysinfo( info, orig );
-		SIMEX_freesinfo( orig );
+		while ( info->numsounds > 0 && SIMEX_freessound( info, info->numsounds - 1 ) )
+			;
+		*info = *orig;
+		Simex::Allocator::Free( orig );
 	}
 exit:
 	if ( test )
@@ -1310,7 +1312,7 @@ int SIMEX_freessound( SINFO *info, int element )
 			Simex::Allocator::Free( sound->markerlist[i] );
 		}
 	}
-	for ( i = 0; i < sound->channels; i++ )
+	for ( i = 0; i < sound->channels && i < SIMEX_MAXCHANNELS; i++ )
 	{
 		if ( sound->sample[i] )
 		{
@@ -1387,7 +1389,10 @@ int SIMEXI_allocatetracks( SSOUND *sound )
 	int i;
 	if ( sound->channels <= 0 || sound->channels > SIMEX_MAXCHANNELS ||
 		 (unsigned int)sound->numsamples > 0x7fffffff / sizeof( short ) )
+	{
+		SIMEXI_setlasterr( "Invalid channel count or number of samples." );
 		return -1;
+	}
 	for ( i = 0; i < sound->channels; i++ )
 	{
 		sound->sample[i] = (short *)Simex::Allocator::Alloc( sound->numsamples * 2 );

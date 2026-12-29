@@ -98,16 +98,21 @@ void Marshal( const char *text, short &object, S &state )
 	object = atoi( text );
 }
 
+inline bool IsHexadecimal( const char *text )
+{
+	return text[0] == '0' && ( text[1] == 'x' || text[1] == 'X' );
+}
+
 template <class S>
 void Marshal( const char *text, int &object, S &state )
 {
-	object = atoi( text );
+	object = IsHexadecimal( text ) ? (int)strtoul( text, NULL, 16 ) : atoi( text );
 }
 
 template <class S>
 void Marshal( const char *text, unsigned int &object, S &state )
 {
-	sscanf( text, "%u", &object );
+	sscanf( text, IsHexadecimal( text ) ? "%x" : "%u", &object );
 }
 
 template <class S>

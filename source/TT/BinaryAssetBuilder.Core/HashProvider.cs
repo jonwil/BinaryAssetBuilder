@@ -106,7 +106,14 @@ namespace BinaryAssetBuilder.Core
 		{
 			_Tracer.TraceInfo("Loading previous string hash file from {0}", path);
 			XmlDocument document = new XmlDocument();
-			document.Load(path);
+			try
+			{
+				document.Load(path);
+			}
+			catch (XmlException e)
+			{
+				throw new BinaryAssetBuilderException(e, ErrorCode.XmlFormattingError, "String hash file '{0}' is damaged. Please delete it and the session cache file in {1} and rebuild", path, Settings.Current.SessionCacheDirectory);
+			}
 			try
 			{
 				foreach (XmlNode childNode in document.DocumentElement.ChildNodes)
@@ -145,7 +152,8 @@ namespace BinaryAssetBuilder.Core
 			XmlWriterSettings writerSettings = new XmlWriterSettings();
 			writerSettings.CloseOutput = true;
 			writerSettings.Indent = true;
-			XmlWriter writer = XmlWriter.Create(outputFileName, writerSettings);
+			string temporaryFile = outputFileName + ".tmp";
+			XmlWriter writer = XmlWriter.Create(temporaryFile, writerSettings);
 			writer.WriteStartElement("AssetDeclaration", "uri:ea.com:eala:asset");
 			if (Settings.Current.OutputAssetReport)
 			{
@@ -161,6 +169,8 @@ namespace BinaryAssetBuilder.Core
 			writer.WriteEndElement();
 			writer.Flush();
 			writer.Close();
+			File.Delete(outputFileName);
+			File.Move(temporaryFile, outputFileName);
 		}
 
 		public static uint GetTypeHash(Type type)

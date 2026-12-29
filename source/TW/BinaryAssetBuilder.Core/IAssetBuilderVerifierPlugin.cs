@@ -32,6 +32,10 @@ namespace BinaryAssetBuilder.Core
 		{
 			foreach (PluginDescriptor descriptor in plugins)
 			{
+				if (!descriptor.Enabled)
+				{
+					continue;
+				}
 				descriptor.Initialize(platform);
 				IAssetBuilderVerifierPlugin plugin = descriptor.Plugin as IAssetBuilderVerifierPlugin;
 				if (plugin == null)

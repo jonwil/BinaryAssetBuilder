@@ -3,6 +3,7 @@
 #include <coreallocator/icoreallocator_interface.h>
 #include <PPMalloc/EAGeneralAllocator.h>
 #include <fstream>
+#include <string>
 #include "XmlNode.h"
 #include <rw/audio/core/system.h>
 #include <rw/audio/core/decoderregistry.h>

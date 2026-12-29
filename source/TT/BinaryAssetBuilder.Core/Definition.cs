@@ -22,7 +22,7 @@ namespace BinaryAssetBuilder.Core
 		public void ReadXml(XmlReader reader)
 		{
 			reader.MoveToAttribute("d");
-			string[] values = reader.Value.Split(';');
+			string[] values = reader.Value.Split(new char[] { ';' }, 2);
 			Name = values[0];
 			EvaluatedValue = values[1];
 			reader.MoveToElement();
@@ -60,10 +60,12 @@ namespace BinaryAssetBuilder.Core
 		public void ReadXml(XmlReader reader)
 		{
 			reader.MoveToAttribute("d");
-			string[] values = reader.Value.Split(';');
+			// The value can hold semicolons of its own.
+			string[] values = reader.Value.Split(new char[] { ';' }, 2);
+			int end = values[1].LastIndexOf(';');
 			Name = values[0];
-			EvaluatedValue = values[1];
-			IsOverride = Convert.ToBoolean(values[2]);
+			EvaluatedValue = values[1].Substring(0, end);
+			IsOverride = Convert.ToBoolean(values[1].Substring(end + 1));
 			reader.MoveToElement();
 			reader.Read();
 		}

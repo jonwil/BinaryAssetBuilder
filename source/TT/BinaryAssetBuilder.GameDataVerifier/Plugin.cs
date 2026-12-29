@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Xml;
 using BinaryAssetBuilder.Core;
 
@@ -49,14 +50,18 @@ namespace BinaryAssetBuilder.GameDataVerifier
 				string transitionFunction = "CurDrawableSetTransitionAnimState";
 				foreach (XmlNode script in scripts)
 				{
-					string scriptText = script.FirstChild.Value;
-					if (scriptText.Contains(transitionFunction))
+					string scriptText = Regex.Replace(script.InnerText, @"--\[\[.*?\]\]|--[^\r\n]*", " ", RegexOptions.Singleline);
+					// Only the last call is checked: the game's own scripts have earlier ones that name missing states.
+					int callStart = scriptText.LastIndexOf(transitionFunction);
+					if (callStart >= 0)
 					{
-						int callStart = scriptText.LastIndexOf(transitionFunction);
-						int callEnd = callStart + transitionFunction.Length;
-						int nameStart = scriptText.IndexOf("(\"", callEnd) + 2;
-						int nameEnd = scriptText.IndexOf("\")", nameStart);
-						string stateName = scriptText.Substring(nameStart, nameEnd - nameStart);
+						Match call = Regex.Match(scriptText.Substring(callStart + transitionFunction.Length), "^\\s*\\(\\s*([\"'])(.*?)\\1\\s*\\)");
+						if (!call.Success)
+						{
+							// The name is not a plain string, so it cannot be checked here.
+							continue;
+						}
+						string stateName = call.Groups[2].Value;
 						if (stateNameAttributes.ContainsKey(stateName))
 						{
 							if (stateNameAttributes[stateName] > 1)
@@ -75,65 +80,40 @@ namespace BinaryAssetBuilder.GameDataVerifier
 				return valid;
 			}
 
+			// The flags of a list in one fixed order, each once, so that two lists of the same flags are equal.
+			private static string GetSortedFlags(string value)
+			{
+				List<string> flags = new List<string>();
+				foreach (string flag in value.Split(new char[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+				{
+					if (!flags.Contains(flag))
+					{
+						flags.Add(flag);
+					}
+				}
+				flags.Sort(StringComparer.Ordinal);
+				return string.Join(" ", flags.ToArray());
+			}
+
 			// No two animation states may have the same ConditionsYes flags, in whatever order; counts the states of each StateName.
 			private static bool VerifyDrawModules_UniqueConditionsYes(XmlNode mod, string gameObjectId, ref Dictionary<string, int> stateNameAttributes)
 			{
 				bool valid = true;
 				XmlNodeList states = mod.SelectNodes("ea:AnimationState", _NamespaceManager);
-				Dictionary<string, int> conditions = new Dictionary<string, int>();
+				List<string> conditions = new List<string>();
 				foreach (XmlNode state in states)
 				{
 					XmlAttribute conditionsYes = state.Attributes["ConditionsYes"];
 					if (conditionsYes != null)
 					{
-						string condition = conditionsYes.Value;
-						if (!conditions.ContainsKey(condition))
+						string condition = GetSortedFlags(conditionsYes.Value);
+						if (!conditions.Contains(condition))
 						{
-							string[] flags = condition.Split(' ');
-							bool duplicate = false;
-							foreach (string known in conditions.Keys)
-							{
-								string[] knownFlags = known.Split(' ');
-								if (knownFlags.Length == flags.Length)
-								{
-									bool same = true;
-									for (int i = 0; i < flags.Length; i++)
-									{
-										string flagName = flags[i];
-										bool found = false;
-										for (int j = 0; j < knownFlags.Length; j++)
-										{
-											if (flagName.Equals(knownFlags[j]))
-											{
-												found = true;
-												break;
-											}
-										}
-										if (!found)
-										{
-											same = false;
-											break;
-										}
-									}
-									if (same)
-									{
-										duplicate = true;
-									}
-								}
-							}
-							if (!duplicate)
-							{
-								conditions.Add(condition, flags.Length);
-							}
-							else
-							{
-								_Tracer.TraceWarning("GameObject {0} has duplicate ConditionYes entries for {1} in draw element {2}", gameObjectId, condition, mod.Name);
-								valid = false;
-							}
+							conditions.Add(condition);
 						}
 						else
 						{
-							_Tracer.TraceWarning("GameObject {0} has duplicate ConditionYes entries for {1} in draw element {2}", gameObjectId, condition, mod.Name);
+							_Tracer.TraceWarning("GameObject {0} has duplicate ConditionYes entries for {1} in draw element {2}", gameObjectId, conditionsYes.Value, mod.Name);
 							valid = false;
 						}
 					}
@@ -202,11 +182,12 @@ namespace BinaryAssetBuilder.GameDataVerifier
 		sealed class UnlockableEntitlementVerifier
 		{
 			private static Tracer _Tracer = Tracer.GetTracer("UnlockableEntitlementVerifier", "Verifies that Sage RTS data is logic correct");
-			private readonly List<uint> _UnlockableIdList = new List<uint>();
+			// The entitlement of each id, to recognise it when another configuration of the stream holds it too.
+			private readonly Dictionary<uint, string> _UnlockableIds = new Dictionary<uint, string>();
 
 			public void Reset()
 			{
-				_UnlockableIdList.Clear();
+				_UnlockableIds.Clear();
 			}
 
 			public bool Verify(InstanceDeclaration declaration)
@@ -214,19 +195,25 @@ namespace BinaryAssetBuilder.GameDataVerifier
 				uint unlockableId = Convert.ToUInt32(declaration.Node.Attributes["UnlockableId"].Value);
 				string unlockableEntitlementId = declaration.Node.Attributes["id"].Value;
 
-				if (_UnlockableIdList.Contains(unlockableId))
+				string entitlement = declaration.Document.SourcePath + "|" + unlockableEntitlementId;
+				string known;
+				if (_UnlockableIds.TryGetValue(unlockableId, out known))
 				{
+					if (known == entitlement)
+					{
+						return true;
+					}
 					_Tracer.TraceError("Duplicate UnlockableId {0} found in UnlockableEntitlement: {1}", unlockableId, unlockableEntitlementId);
 					return false;
 				}
 
-				if (unlockableId != _UnlockableIdList.Count + 1)
+				if (unlockableId != _UnlockableIds.Count + 1)
 				{
 					_Tracer.TraceError("Out-of-sequence UnlockableId {0} found in UnlockableEntitlement: {1}", unlockableId, unlockableEntitlementId);
 					return false;
 				}
 
-				_UnlockableIdList.Add(unlockableId);
+				_UnlockableIds.Add(unlockableId, entitlement);
 				return true;
 			}
 		}

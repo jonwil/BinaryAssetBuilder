@@ -15,8 +15,8 @@ namespace Tokenizer
 void Tokenize( void *&table, SageBinaryData::ObjectSchmevaEventEntry &object, Relo::Tracker &state )
 {
 	Tokenized::ProcTableElement *element = state.Push( (Tokenized::ProcTableElement **)&table, 4 );
-	element->m_Name = 0x39491D7E;	// EventType: ::Sage::Schmeva::ObjectSchmevaEventType
-	element->m_Type = 0x9AC662BE;
+	element->m_Name = 0x39491D7E;	// EventType: Sage::Schmeva::ObjectSchmevaEventType
+	element->m_Type = 0x1C1D41B7;
 	Tokenize( element->m_Data, object.m_EventType, state );
 	++element;
 	element->m_Name = 0x29D5ECC7;	// LocalPlayerRelationToOwner: PlayerRelationFlags

@@ -297,9 +297,24 @@ public:
 		}
 		m_Tracer->TraceNote( "Copying {0} to {1}\n", file, declaration->CustomDataPath );
 		File::Copy( file, declaration->CustomDataPath );
+		File::SetAttributes( declaration->CustomDataPath, File::GetAttributes( declaration->CustomDataPath ) & ~FileAttributes::ReadOnly );
 
 		FinalizeTracker( runtimeTracker, buffer );
 		return buffer;
+	}
+
+	// The rate the codec can hold. SIMEX_write would resample to it as well, but only after the runtime data was filled in.
+	static int GetSupportedSampleRate( int compression, int sampleRate )
+	{
+		if ( compression == SIMEX_EAXMA )
+		{
+			return sampleRate > 48000 ? 48000 : sampleRate;
+		}
+		if ( compression != SIMEX_EALAYER3_INT )
+		{
+			return sampleRate;
+		}
+		return sampleRate <= 16000 ? 16000 : sampleRate <= 22050 ? 22050 : sampleRate <= 24000 ? 24000 : sampleRate <= 32000 ? 32000 : sampleRate <= 44100 ? 44100 : 48000;
 	}
 
 	AssetBuffer ^ProcessAudioFileInstance( InstanceDeclaration ^declaration )
@@ -462,7 +477,7 @@ public:
 		int format = SIMEX_id( stream );
 		if ( format < 0 )
 		{
-			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. (Error: {1})", file, GetLastSIMEXError() );
+			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. It is damaged or not a WAVE or AIFF file.", file );
 			return nullptr;
 		}
 		if ( format != 1 && format != 0 )
@@ -538,14 +553,14 @@ public:
 					m_Tracer->TraceNote( "Setting compression quality to {0}. ", quality );
 				}
 
-				if ( sampleRateSetting && info->sound[0]->samplerate != *sampleRateSetting )
+				if ( sampleRateSetting && ( *sampleRateSetting < 400 || *sampleRateSetting > 96000 ) )
 				{
-					int sampleRate = *sampleRateSetting;
-					if ( sampleRate < 400 || sampleRate > 96000 )
-					{
-						throw gcnew BinaryAssetBuilderException( ErrorCode::InvalidArgument, "Audio file {0}: Sample rate must be between 400 and 96000", declaration );
-					}
-					m_Tracer->TraceNote( "Resampling from {0} to {1} ", info->sound[0]->samplerate, *sampleRateSetting );
+					throw gcnew BinaryAssetBuilderException( ErrorCode::InvalidArgument, "Audio file {0}: Sample rate must be between 400 and 96000", declaration );
+				}
+				int sampleRate = GetSupportedSampleRate( compression, sampleRateSetting ? *sampleRateSetting : info->sound[0]->samplerate );
+				if ( info->sound[0]->samplerate != sampleRate )
+				{
+					m_Tracer->TraceNote( "Resampling from {0} to {1} ", info->sound[0]->samplerate, sampleRate );
 
 					SIMEXFILTERABOUT *about = SIMEX_filterabout( SIMEX_FILTER_RESAMPLE );
 					SIMEXFILTERPARAM *params = new SIMEXFILTERPARAM[about->paramcount];
@@ -578,7 +593,8 @@ public:
 				if ( info->sound[0] )
 				{
 					runtime->m_NumberOfChannels = info->sound[0]->channels;
-					runtime->m_NumberOfSamples = info->sound[0]->numsamples;
+					// A looped sound is written up to the end of its loop.
+					runtime->m_NumberOfSamples = info->sound[0]->loopstart >= 0 ? info->sound[0]->loopend + 1 : info->sound[0]->numsamples;
 					runtime->m_SampleRate = info->sound[0]->samplerate;
 					if ( runtime->m_NumberOfChannels != 1 && runtime->m_NumberOfChannels != 2 && runtime->m_NumberOfChannels != 4 && runtime->m_NumberOfChannels != 6 )
 					{
@@ -610,6 +626,10 @@ public:
 			Marshal::FreeHGlobal( headerFilePointer );
 			headerFilePointer = IntPtr::Zero;
 			headerFileName = NULL;
+			if ( !headerStream )
+			{
+				throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error reading \"{0}\".", headerFile );
+			}
 			AutoGSTREAMCloser headerStreamCloser( headerStream );
 
 			unsigned int headerSize = (int)glen( headerStream );

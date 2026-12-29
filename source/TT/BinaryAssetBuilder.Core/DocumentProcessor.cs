@@ -69,6 +69,8 @@ namespace BinaryAssetBuilder.Core
 
 		private List2<string> _DocumentStack = new List2<string>();
 
+		private List2<AssetDeclarationDocument> _StreamDocuments = new List2<AssetDeclarationDocument>();
+
 		private ISessionCache _Cache;
 
 		private SchemaSet _SchemaSet;
@@ -222,7 +224,7 @@ namespace BinaryAssetBuilder.Core
 					{
 						ProcessOptions options = new ProcessOptions();
 						options.GenerateOutput = generateOutput;
-						options.BasePatchStream = Settings.Current.BasePatchStream;
+						options.BasePatchStream = __outputStringHashes ? Settings.Current.BasePatchStream : null;
 						options.UsePrecompiled = Settings.Current.UsePrecompiled;
 						ProcessDocumentInternal(fileName, fileName, null, options);
 					}
@@ -264,7 +266,6 @@ namespace BinaryAssetBuilder.Core
 			_ProjectDefaultConfigurations = new Dictionary<string, string>();
 			Settings originalSettings = Settings.Current;
 			XmlSchema schema = XmlSchema.Read(Assembly.GetExecutingAssembly().GetManifestResourceStream("BinaryAssetBuilderProject.xsd"), null);
-			StreamReader projectReader = new StreamReader(projectPath);
 			XmlReader reader = XmlReader.Create(projectPath);
 			reader.Settings.Schemas.Add(schema);
 			BinaryAssetBuilderProject project = null;
@@ -275,10 +276,17 @@ namespace BinaryAssetBuilder.Core
 			}
 			catch (InvalidOperationException e)
 			{
-				_Tracer.TraceError("There is an error in '{0}': {1}\n", projectPath, e.InnerException.Message);
+				throw new BinaryAssetBuilderException(e.InnerException != null ? e.InnerException : e, ErrorCode.XmlFormattingError, "There is an error in '{0}'", projectPath);
 			}
-			projectReader.Close();
-			if (project != null)
+			finally
+			{
+				reader.Close();
+			}
+			if (project == null || project.Stream == null)
+			{
+				_Tracer.TraceWarning("Project '{0}' has no streams.", projectPath);
+			}
+			else
 			{
 				IDictionary<string, bool> processedStreams = new SortedDictionary<string, bool>();
 				foreach (BinaryStream stream in project.Stream)
@@ -293,6 +301,10 @@ namespace BinaryAssetBuilder.Core
 						path = Path.Combine(Path.GetDirectoryName(projectPath), stream.Source);
 					}
 					path = Path.GetFullPath(path).ToLower();
+					if (!File.Exists(path))
+					{
+						throw new BinaryAssetBuilderException(ErrorCode.InputXmlFileNotFound, "File {0} not found", path);
+					}
 					bool processed;
 					if (processedStreams.TryGetValue(path, out processed) && processed)
 					{
@@ -367,7 +379,14 @@ namespace BinaryAssetBuilder.Core
 				}
 				if (document.State == DocumentState.Complete)
 				{
-					return document;
+					if (_StreamDocuments.Contains(document))
+					{
+						return document;
+					}
+					// So far it was only included by another stream. Its own is still to be written.
+					_Tracer.TraceInfo("Reloading 'file://{0}' for new stream", document.SourcePath);
+					document.State = DocumentState.None;
+					document = OpenDocument(sourcePath, logicalPath, op.GenerateOutput, op.Configuration);
 				}
 				if (!Settings.Current.SingleFile && string.IsNullOrEmpty(document.SourcePathFromRoot))
 				{
@@ -387,8 +406,7 @@ namespace BinaryAssetBuilder.Core
 				foreach (InstanceDeclaration instance in document.Instances)
 				{
 					BinaryAsset asset = outputManager.GetBinaryAsset(instance, false);
-					AssetLocation location = asset.GetLocation(AssetLocation.All, AssetLocationOption.None);
-					if (location == AssetLocation.None)
+					if (asset != null && asset.GetLocation(AssetLocation.All, AssetLocationOption.None) == AssetLocation.None)
 					{
 						_Tracer.TraceInfo("Reloading 'file://{0}' for new stream", document.SourcePath);
 						document.State = DocumentState.Shallow;
@@ -413,7 +431,13 @@ namespace BinaryAssetBuilder.Core
 				ProcessDocumentContents(document, outputManager, op, op.GenerateOutput);
 			}
 			document.Processing = false;
+			_DocumentStack.RemoveAt(_DocumentStack.Count - 1);
 			_CurrentDocumentStack.Pop();
+			if (op.GenerateOutput)
+			{
+				_CurrentStreamStack.Pop();
+				_StreamDocuments.Add(document);
+			}
 			_MaxTotalMemory = Math.Max(_MaxTotalMemory, GC.GetTotalMemory(false));
 			return document;
 		}
@@ -468,11 +492,9 @@ namespace BinaryAssetBuilder.Core
 					outputManager.CreateVersionFile(document, Settings.Current.CustomPostfix);
 				}
 				outputManager = null;
-				_CurrentStreamStack.Pop();
 				_Tracer.Message("{0} Stream complete", document.SourcePathFromRoot);
 				_TotalPrepareOutputTime += DateTime.Now - prepareStart;
 			}
-			_DocumentStack.RemoveAt(_DocumentStack.Count - 1);
 			document.MakeComplete();
 			document.MakeCacheable();
 			Cache.SaveDocumentToCache(document.SourcePath, configuration, Settings.Current.TargetPlatform, document);
@@ -508,11 +530,10 @@ namespace BinaryAssetBuilder.Core
 
 		public string GetExpectedOutputManifest(string path)
 		{
-			string dataRoot = FileNameResolver.GetDataRoot(path);
+			string pathFromRoot = FileNameResolver.GetPathFromRoot(path);
 			string manifest;
-			if (!string.IsNullOrEmpty(dataRoot))
+			if (pathFromRoot != null)
 			{
-				string pathFromRoot = path.Substring(dataRoot.Length + 1);
 				string directoryName = Path.GetDirectoryName(pathFromRoot);
 				manifest = Path.Combine(directoryName, Path.GetFileNameWithoutExtension(path));
 			}
@@ -521,6 +542,22 @@ namespace BinaryAssetBuilder.Core
 				manifest = Path.GetFileNameWithoutExtension(path);
 			}
 			return manifest + ".manifest";
+		}
+
+		private static string GetStreamPostfix(string configurationName)
+		{
+			if (string.IsNullOrEmpty(configurationName))
+			{
+				return "";
+			}
+			foreach (BuildConfiguration configuration in Settings.Current.BuildConfigurations)
+			{
+				if (configuration.Name.Equals(configurationName, StringComparison.InvariantCultureIgnoreCase))
+				{
+					return configuration.GetStreamPostfix();
+				}
+			}
+			throw new BinaryAssetBuilderException(ErrorCode.ReferencingError, "Explicitly referenced stream was not found built with configuration {0}", configurationName);
 		}
 
 		private bool LoadPrecompiledReference(AssetDeclarationDocument parentDoc, string sourcePathFromRoot, string[] baseStreamSearchPaths)
@@ -565,12 +602,25 @@ namespace BinaryAssetBuilder.Core
 				{
 					InstanceDeclaration instance = new InstanceDeclaration();
 					instance.InitializePrecompiled(asset);
-					parentDoc.ReferenceInstances.Add(instance);
+					parentDoc.ReferenceInstances.TryAdd(instance);
 				}
 				return true;
 			}
 			_Tracer.TraceWarning("Could not load precompiled manifest {0}, file not found", manifestPath);
 			return false;
+		}
+
+		private static bool IsReferenceTo(string path, string referenceName)
+		{
+			// "base.xml" is the end of "DATA:base.xml" and "Maps/base.xml", but not of "database.xml".
+			path = path.Replace('\\', '/');
+			referenceName = referenceName.Replace('\\', '/');
+			if (!path.EndsWith(referenceName, StringComparison.OrdinalIgnoreCase))
+			{
+				return false;
+			}
+			int start = path.Length - referenceName.Length;
+			return start == 0 || referenceName.StartsWith("/") || path[start - 1] == '/' || path[start - 1] == ':';
 		}
 
 		private void ProcessIncludedDocuments(AssetDeclarationDocument document, OutputManager outputManager, ProcessOptions op, bool usePrecompiled)
@@ -606,47 +656,33 @@ namespace BinaryAssetBuilder.Core
 				{
 					foreach (StreamReference reference in op.StreamReferences)
 					{
-						if (inclusion.LogicalPath.EndsWith(reference.ReferenceName))
+						if (IsReferenceTo(inclusion.LogicalPath, reference.ReferenceName) && (matchingReference == null || reference.ReferenceName.Length > matchingReference.ReferenceName.Length))
 						{
-							inclusionConfiguration = reference.ReferenceConfiguration;
 							matchingReference = reference;
-							_Tracer.TraceInfo("Attempting use of referenced stream {0} with configuration {1}", reference.ReferenceName, reference.ReferenceConfiguration);
-							break;
 						}
+					}
+					if (matchingReference != null)
+					{
+						inclusionConfiguration = matchingReference.ReferenceConfiguration;
+						_Tracer.TraceInfo("Attempting use of referenced stream {0} with configuration {1}", matchingReference.ReferenceName, matchingReference.ReferenceConfiguration);
 					}
 					found = Cache.TryGetDocument(inclusion.PhysicalPath, inclusionConfiguration, Settings.Current.TargetPlatform, false, out included);
-					if (matchingReference != null && included != null && included.State == DocumentState.None)
+					bool streamBuilt = included != null && included.State == DocumentState.Complete && _StreamDocuments.Contains(included);
+					if (matchingReference != null && !streamBuilt)
 					{
-						bool configurationFound = false;
-						foreach (BuildConfiguration config in Settings.Current.BuildConfigurations)
+						// The stream was not built in this run, whether or not the session cache knows it.
+						string manifestPath = matchingReference.ReferenceManifest;
+						if (string.IsNullOrEmpty(manifestPath))
 						{
-							if (string.IsNullOrEmpty(inclusionConfiguration) || config.Name.ToLower().Equals(inclusionConfiguration.ToLower()))
-							{
-								string manifestPath = null;
-								if (string.IsNullOrEmpty(matchingReference.ReferenceManifest))
-								{
-									manifestPath = GetExpectedOutputManifest(inclusion.PhysicalPath);
-									manifestPath = Path.GetFileNameWithoutExtension(manifestPath) + config.StreamPostfix + ".manifest";
-								}
-								else
-								{
-									manifestPath = matchingReference.ReferenceManifest;
-								}
-								included.FromLastHack();
-								if (!LoadPrecompiledReference(included, manifestPath, op.BaseStreamSearchPaths))
-								{
-									throw new BinaryAssetBuilderException(ErrorCode.ReferencingError, "Explicitly referenced external stream not found with desired build configuration.  Halting.");
-								}
-								configurationFound = true;
-								break;
-							}
+							manifestPath = Path.ChangeExtension(GetExpectedOutputManifest(inclusion.PhysicalPath), null) + GetStreamPostfix(inclusionConfiguration) + Settings.Current.CustomPostfix + ".manifest";
 						}
-						if (!configurationFound)
+						if (!LoadPrecompiledReference(document, manifestPath, op.BaseStreamSearchPaths))
 						{
-							throw new BinaryAssetBuilderException(ErrorCode.ReferencingError, "Explicitly referenced stream was not found built with configuration {0}", inclusionConfiguration);
+							throw new BinaryAssetBuilderException(ErrorCode.ReferencingError, "Explicitly referenced external stream not found with desired build configuration.  Halting.");
 						}
+						continue;
 					}
-					else if (!found || included == null || included.State != DocumentState.Complete)
+					else if (!found || !streamBuilt)
 					{
 						string defaultConfiguration;
 						if (_CompilingProject && _ProjectDefaultConfigurations.TryGetValue(inclusion.PhysicalPath.ToLower(), out defaultConfiguration))
@@ -660,7 +696,7 @@ namespace BinaryAssetBuilder.Core
 						{
 							if (_CompilingProject)
 								_Tracer.TraceInfo("Stream {0} references stream {1} which has not been compiled, attempting to use precompiled", document.SourcePath, inclusion.PhysicalPath);
-							if (LoadPrecompiledReference(document, GetExpectedOutputManifest(inclusion.PhysicalPath), op.BaseStreamSearchPaths) || _CompilingProject)
+							if (LoadPrecompiledReference(document, GetExpectedOutputManifest(inclusion.PhysicalPath), op.BaseStreamSearchPaths) || (_CompilingProject && found))
 							{
 								continue;
 							}

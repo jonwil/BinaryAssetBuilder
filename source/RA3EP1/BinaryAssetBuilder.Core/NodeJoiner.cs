@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.Xml.Schema;
 
@@ -26,6 +27,9 @@ namespace BinaryAssetBuilder.Core
 
 		private readonly XmlSchemaSet m_schema;
 
+		// The elements that got text from the node being joined. More of its text is added to them, inherited text is replaced.
+		private readonly Dictionary<XmlNode, bool> m_joinedText = new Dictionary<XmlNode, bool>();
+
 		public static XmlNode Override(XmlSchemaSet docSchema, XmlDocument document, XmlNode baseNode, XmlNode overrideNode)
 		{
 			XmlNode result = document.CreateNode(baseNode.NodeType, baseNode.Name, baseNode.NamespaceURI);
@@ -35,6 +39,7 @@ namespace BinaryAssetBuilder.Core
 			if (joinAction == JoinAction.Append)
 			{
 				joiner.ReplaceXmlNode(result, baseNode, null, false, JoinAction.Append);
+				joiner.m_joinedText.Clear();
 			}
 			else if (joinAction == JoinAction.Remove)
 			{
@@ -221,8 +226,7 @@ namespace BinaryAssetBuilder.Core
 						}
 						else
 						{
-							refChild = null;
-							break;
+							return XmlParentNode.InsertBefore(newNode, childNode);
 						}
 					}
 					else
@@ -282,6 +286,20 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		private static void RemoveText(XmlNode node)
+		{
+			XmlNode child = node.FirstChild;
+			while (child != null)
+			{
+				XmlNode next = child.NextSibling;
+				if (child is XmlText || child is XmlCDataSection)
+				{
+					node.RemoveChild(child);
+				}
+				child = next;
+			}
+		}
+
 		private void ReplaceXmlNode(XmlNode dest, XmlNode src, XmlSchemaParticle parent, bool parentsMatch, JoinAction parentAction)
 		{
 			XmlSchemaObject objectType = GetObjectType(src, parent);
@@ -295,12 +313,17 @@ namespace BinaryAssetBuilder.Core
 				foreach (XmlNode childNode in src.ChildNodes)
 				{
 					XmlQualifiedName childQualName = new XmlQualifiedName(childNode.Name, childNode.NamespaceURI);
-					if (childNode is XmlDeclaration || childNode is XmlComment)
+					if (childNode is XmlDeclaration || childNode is XmlComment || childNode is XmlProcessingInstruction)
 					{
 						continue;
 					}
-					if (childNode is XmlText)
+					if (childNode is XmlText || childNode is XmlCDataSection)
 					{
+						if (!m_joinedText.ContainsKey(dest))
+						{
+							RemoveText(dest);
+							m_joinedText.Add(dest, true);
+						}
 						XmlNode textNode = m_document.CreateNode(childNode.NodeType, childNode.Name, childNode.NamespaceURI);
 						textNode.Value = childNode.Value;
 						dest.AppendChild(textNode);
@@ -375,6 +398,11 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		private static bool IsFlagModifier(string value)
+		{
+			return value[0] == '+' || value[0] == '-';
+		}
+
 		private void ReplaceNodeAttributes(XmlAttribute srcAttrib, XmlSchemaComplexType complexType, ref XmlAttribute destAttrib, ref XmlNode dest)
 		{
 			bool replaceValue = true;
@@ -391,7 +419,7 @@ namespace BinaryAssetBuilder.Core
 						if (restriction != null)
 						{
 							XmlSchemaObjectEnumerator facets = restriction.Facets.GetEnumerator();
-							bool isEnumeration = true;
+							bool isEnumeration = restriction.Facets.Count > 0;
 							while (facets.MoveNext())
 							{
 								object facet = facets.Current;
@@ -401,27 +429,37 @@ namespace BinaryAssetBuilder.Core
 									break;
 								}
 							}
-							if (isEnumeration && (srcAttrib.Value.Contains("+") || srcAttrib.Value.Contains("-")))
+							// Any white space separates them.
+							string[] values = srcAttrib.Value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+							if (isEnumeration && Array.Exists(values, IsFlagModifier))
 							{
 								replaceValue = false;
-								string[] values = srcAttrib.Value.Split(' ');
 								foreach (string value in values)
 								{
 									string modifier = value[0].ToString();
 									string flagName = value.Substring(1);
+									// The empty entries stay, so that extra spaces of the list, and with them the asset's hash, are unchanged.
+									string[] flags = destAttrib.Value.Split(' ', '\t', '\r', '\n');
 									switch (modifier)
 									{
 									case "+":
-										if (!destAttrib.Value.Contains(flagName))
+										if (Array.IndexOf(flags, flagName) < 0)
 										{
 											destAttrib.Value += " " + flagName;
 										}
 										break;
 									case "-":
 									{
-										if (destAttrib.Value.Contains(flagName))
+										if (Array.IndexOf(flags, flagName) >= 0)
 										{
-											destAttrib.Value = destAttrib.Value.Replace(flagName, "");
+											for (int i = 0; i < flags.Length; i++)
+											{
+												if (flags[i] == flagName)
+												{
+													flags[i] = "";
+												}
+											}
+											destAttrib.Value = string.Join(" ", flags);
 											break;
 										}
 										string message = string.Format("Invalid removal of bitflag {0} from attribute {1} in node {2} in document {3}", flagName, destAttrib.Name, dest.Name, m_document.BaseURI);

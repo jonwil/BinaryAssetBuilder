@@ -167,15 +167,13 @@ namespace BinaryAssetBuilder.Core
 
 		private void Output(TraceEventType type, string format, params object[] args)
 		{
+			// Text without arguments can hold braces of its own.
+			string message = (args == null || args.Length == 0) ? format : string.Format(format, args);
 			if (_TraceEnabled)
 			{
-				StringBuilder message = new StringBuilder(new string(' ', IndentLevel * Trace.IndentSize));
-				message.AppendFormat(format, args);
+				message = new string(' ', IndentLevel * Trace.IndentSize) + message;
 			}
-			else
-			{
-				OnWrite(TraceSource.Name, type, string.Format(format, args));
-			}
+			OnWrite(TraceSource.Name, type, message);
 		}
 
 		private Tracer(string name, string description)

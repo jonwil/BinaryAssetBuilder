@@ -301,7 +301,7 @@ namespace BinaryAssetBuilder
 			}
 		}
 
-		[Description("Cache level for used for building data")]
+		[Description("Accepted for compatibility, this version has no session or build cache")]
 		[XmlIgnore]
 		[OptionalCommandLineOption("cl", 0, 2)]
 		public int CacheLevel
@@ -391,7 +391,7 @@ namespace BinaryAssetBuilder
 			}
 		}
 
-		[Description("Prevents updating the session cache (used for debugging)")]
+		[Description("Accepted for compatibility, this version has no session cache")]
 		[XmlIgnore]
 		[OptionalCommandLineOption("fsc")]
 		public bool FreezeSessionCache

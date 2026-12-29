@@ -39,9 +39,12 @@ bool HasAlphaChannel( D3DFORMAT format )
 
 void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, const char *const pPath )
 {
+	if ( !g_pD3DDevice )
+		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::InternalError, "Textures cannot be loaded because Direct3D 9 found no usable graphics device." );
+
 	D3DTexture *pTexture;
 	if ( FAILED( D3DXCreateTextureFromFile( g_pD3DDevice, pPath, &pTexture ) ) )
-		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "D3DX cannot load the texture from disk." );
+		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "D3DX cannot load the texture '{0}'.", gcnew System::String( pPath ) );
 
 	XGTEXTURE_DESC desc;
 	XGGetTextureDesc( pTexture, 0, &desc );

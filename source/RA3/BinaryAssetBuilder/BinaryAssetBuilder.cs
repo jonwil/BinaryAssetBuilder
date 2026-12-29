@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -137,7 +138,8 @@ namespace BinaryAssetBuilder
 				_StartTime = DateTime.Now;
 				_Tracer.Message("BinaryAssetBuilder started");
 				MetricManager.Enabled = false;
-				SchemaSet schemas = new SchemaSet(Settings.Current.StableSort);
+				// Linked patch streams are always sorted (see PrepareOutputInstances), which takes the dependencies.
+				SchemaSet schemas = new SchemaSet(Settings.Current.StableSort || Settings.Current.LinkedStreams);
 				HashProvider.InitializeStringHashes(Settings.Current.SessionCacheDirectory);
 				MetricManager.Submit("BAB.SessionCacheEnabled", Settings.Current.SessionCache);
 				InitializeSessionCache();
@@ -282,13 +284,10 @@ namespace BinaryAssetBuilder
 				Tracer.TraceWrite = GuiTraceWriter;
 			}
 			Tracer.SetTraceLevel(Settings.Current.TraceLevel);
-			if (string.IsNullOrEmpty(Settings.Current.DataRoot))
-			{
-				throw new BinaryAssetBuilderException(ErrorCode.InvalidArgument, "Data root not set in application configuration file.");
-			}
 			if (Settings.Current.GuiMode)
 			{
 				Thread buildThread = new Thread(DoBuildData);
+				buildThread.CurrentCulture = CultureInfo.InvariantCulture;
 				buildThread.Start();
 				Application.Run(_BuildWindow);
 			}

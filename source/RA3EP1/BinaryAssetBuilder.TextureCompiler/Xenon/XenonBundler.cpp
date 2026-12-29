@@ -92,31 +92,33 @@ HRESULT XenonBundler::WriteData( const VOID *pData, DWORD dwNumBytes )
 	return S_OK;
 }
 
-void XenonBundler::Process2DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, bool bAllowResize, DWORD dwLevels )
+HRESULT XenonBundler::Process2DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, bool bAllowResize, DWORD dwLevels )
 {
 	m_dwHeaderSize = 0;
 	m_dwDataSize = 0;
 
 	CTexture2D texture;
-	texture.Process( image, strFormat, bAllowResize, dwLevels );
+	return texture.Process( image, strFormat, bAllowResize, dwLevels );
 }
 
-void XenonBundler::Process3DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, DWORD dwLevels )
+HRESULT XenonBundler::Process3DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, DWORD dwLevels )
 {
 	m_dwHeaderSize = 0;
 	m_dwDataSize = 0;
 
 	CVolumeTexture texture;
-	texture.Process( image, strFormat, dwLevels );
+	return texture.Process( image, strFormat, dwLevels );
 }
 
-void XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
+HRESULT XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 {
 	m_dwHeaderSize = 0;
 	m_dwDataSize = 0;
 
 	D3DXIMAGE_INFO ImageInfo;
 	HRESULT hr = D3DXGetImageInfoFromFile( strFilename, &ImageInfo );
+	if ( FAILED( hr ) )
+		return hr;
 
 	switch ( ImageInfo.ResourceType )
 	{
@@ -125,7 +127,7 @@ void XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 			D3DTexture *pTexture = NULL;
 			hr = D3DXCreateTextureFromFile( pDevice, strFilename, &pTexture );
 			if ( SUCCEEDED( hr ) && pTexture )
-				ProcessDDSTexture( pTexture );
+				hr = ProcessDDSTexture( pTexture );
 			if ( pTexture )
 				pTexture->Release();
 			break;
@@ -135,7 +137,7 @@ void XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 			D3DCubeTexture *pCubeTexture = NULL;
 			hr = D3DXCreateCubeTextureFromFile( pDevice, strFilename, &pCubeTexture );
 			if ( SUCCEEDED( hr ) && pCubeTexture )
-				ProcessDDSCubeTexture( pCubeTexture );
+				hr = ProcessDDSCubeTexture( pCubeTexture );
 			if ( pCubeTexture )
 				pCubeTexture->Release();
 			break;
@@ -145,10 +147,14 @@ void XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 			D3DVolumeTexture *pVolumeTexture = NULL;
 			hr = D3DXCreateVolumeTextureFromFile( pDevice, strFilename, &pVolumeTexture );
 			if ( SUCCEEDED( hr ) && pVolumeTexture )
-				ProcessDDSVolumeTexture( pVolumeTexture );
+				hr = ProcessDDSVolumeTexture( pVolumeTexture );
 			if ( pVolumeTexture )
 				pVolumeTexture->Release();
 			break;
 		}
+	default:
+		hr = E_FAIL;
 	}
+
+	return hr;
 }

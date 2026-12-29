@@ -204,7 +204,7 @@ namespace BinaryAssetBuilder.Core
 
 		private void InvokeSaveAndOpenText()
 		{
-			string fileName = Path.GetTempFileName() + ".rtf";
+			string fileName = Path.Combine(Path.GetTempPath(), "BinaryAssetBuilder." + Guid.NewGuid().ToString("N") + ".rtf");
 			buildOutputText.SaveFile(fileName);
 			Process process = new Process();
 			process.StartInfo.FileName = fileName;

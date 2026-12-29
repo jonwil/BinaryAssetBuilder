@@ -1,6 +1,7 @@
 using System;
 using System.Configuration;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -86,9 +87,17 @@ namespace BinaryAssetBuilder
 				_Tracer.Message("BinaryAssetBuilder complete");
 				MetricManager.CloseSession();
 			}
-			catch (BinaryAssetBuilderException e)
+			catch (Exception e)
 			{
-				e.Trace(_Tracer);
+				BinaryAssetBuilderException buildError = e as BinaryAssetBuilderException;
+				if (buildError != null)
+				{
+					buildError.Trace(_Tracer);
+				}
+				else
+				{
+					_Tracer.TraceException("{0} \n\n   This is an internal error or potentially a bug.", e);
+				}
 				if (_PauseOnError)
 				{
 					if (_BuildWindow == null)
@@ -120,9 +129,14 @@ namespace BinaryAssetBuilder
 		{
 			Settings settings = Settings.Current;
 			string applicationDirectory = Path.GetDirectoryName(GetType().Assembly.ManifestModule.FullyQualifiedName);
-			if (!Path.IsPathRooted(settings.DataRoot))
+			if (string.IsNullOrEmpty(settings.DataRoot))
 			{
-				settings.DataRoot = Path.GetFullPath(Path.Combine(applicationDirectory, settings.DataRoot));
+				throw new BinaryAssetBuilderException(ErrorCode.InvalidArgument, "Data root not set in application configuration file.");
+			}
+			settings.DataRoot = Path.GetFullPath(Path.Combine(applicationDirectory, settings.DataRoot));
+			if (!string.IsNullOrEmpty(settings.InputPath))
+			{
+				settings.InputPath = Path.GetFullPath(settings.InputPath);
 			}
 			if (!Path.IsPathRooted(settings.SchemaPath))
 			{
@@ -218,7 +232,7 @@ namespace BinaryAssetBuilder
 			{
 				if (paths[i] != "*")
 				{
-					paths[i] = ShPath.Canonicalize(Path.Combine(Settings.Current.DataRoot, paths[i]));
+					paths[i] = ShPath.Canonicalize(Path.Combine(Settings.Current.DataRoot, paths[i]).Replace('/', '\\'));
 				}
 			}
 			return paths;
@@ -250,6 +264,7 @@ namespace BinaryAssetBuilder
 			if (!optionProcessor.ProcessOptions(args, out messages))
 			{
 				Console.WriteLine(string.Join("\n", messages));
+				_RunResult = -1;
 				return;
 			}
 			PostProcessSettings();
@@ -262,14 +277,11 @@ namespace BinaryAssetBuilder
 			Tracer.DefaultTraceLevel = Settings.Current.TraceLevel;
 			_Tracer = Tracer.GetTracer("BinaryAssetBuilder", "Main executable");
 			_Tracer.TraceInfo("Command Line: {0}", commandLine.ToString());
-			if (string.IsNullOrEmpty(Settings.Current.DataRoot))
-			{
-				throw new BinaryAssetBuilderException(ErrorCode.InvalidArgument, "Data root not set in application configuration file.");
-			}
 			_PauseOnError = Settings.Current.PauseOnError;
 			if (_BuildWindow != null)
 			{
 				_WorkThread = new Thread(DoBuildData);
+				_WorkThread.CurrentCulture = CultureInfo.InvariantCulture;
 				_WorkThread.Start();
 				Application.Run(_BuildWindow);
 			}
@@ -283,6 +295,8 @@ namespace BinaryAssetBuilder
 		private static int Main(string[] args)
 		{
 			BinaryAssetBuilder builder = null;
+			// Numbers and case conversions must not depend on the language of Windows.
+			Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
 			try
 			{
 				builder = new BinaryAssetBuilder();

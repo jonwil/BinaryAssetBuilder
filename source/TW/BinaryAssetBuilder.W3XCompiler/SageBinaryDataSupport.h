@@ -179,10 +179,8 @@ struct Coord3D
 };
 
 struct Vector2 { Real X, Y; };
-#ifndef EA_VIEWER_ORIGINAL
 struct Vector3 { Real X, Y, Z; };
 struct Vector4 { Real X, Y, Z, W; };
-#endif
 struct Quaternion { Real X, Y, Z, W; };
 
 struct PercentageTag {};

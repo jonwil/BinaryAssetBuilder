@@ -113,16 +113,21 @@ void CompressTexCoord( int numElements, const char *srcData, int srcPitch, char 
 	}
 }
 
+static unsigned int ColorToByte( float value )
+{
+	return (unsigned int)( ( value > 1.0f ? 1.0f : value > 0.0f ? value : 0.0f ) * 255.0 );
+}
+
 void Vector4_To_D3DCOLOR( int numElements, const char *srcData, int srcPitch, char *destData, int destPitch, const ConverterData &converterData )
 {
 	for ( ; numElements; --numElements )
 	{
 		unsigned int *dest = (unsigned int *)destData;
 		const Vector4 *src = (const Vector4 *)srcData;
-		unsigned int r = (unsigned int)( src->X * 255.0 );
-		unsigned int g = (unsigned int)( src->Y * 255.0 );
-		unsigned int b = (unsigned int)( src->Z * 255.0 );
-		unsigned int a = (unsigned int)( src->W * 255.0 );
+		unsigned int r = ColorToByte( src->X );
+		unsigned int g = ColorToByte( src->Y );
+		unsigned int b = ColorToByte( src->Z );
+		unsigned int a = ColorToByte( src->W );
 		*dest = converterData.m_Tracker.ByteSwapped( ( a << 24 ) | ( r << 16 ) | ( g << 8 ) | b );
 		srcData += srcPitch;
 		destData += destPitch;
@@ -218,6 +223,45 @@ const DataHandler DataHandlers_Xenon[] =
 	{ sizeof( unsigned char ), ConvertBlendIndex }
 };
 
+// Every channel is read for as many vertices as the first positions have.
+static void CheckNumElements( unsigned int count, unsigned int numVertices, const char *channel )
+{
+	if ( count < numVertices )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::XmlFormattingError, "The mesh has {0} vertices but only {1} {2}.", numVertices, count, gcnew System::String( channel ) );
+}
+
+static void CheckVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pipelineData )
+{
+	if ( !pipelineData.m_Vertices.m_count )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::XmlFormattingError, "The mesh has no vertices." );
+	unsigned int numVertices = pipelineData.m_Vertices.m_items[0].m_V.m_count;
+	for ( unsigned int i = 0; i < pipelineData.m_Vertices.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_Vertices.m_items[i].m_V.m_count, numVertices, "positions for the second bone" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_Normals.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_Normals.m_items[i].m_N.m_count, numVertices, "normals" );
+	}
+	if ( pipelineData.m_VertexColors )
+		CheckNumElements( pipelineData.m_VertexColors->m_C.m_count, numVertices, "colors" );
+	if ( pipelineData.m_Tangents && pipelineData.m_Binormals )
+	{
+		CheckNumElements( pipelineData.m_Tangents->m_T.m_count, numVertices, "tangents" );
+		CheckNumElements( pipelineData.m_Binormals->m_B.m_count, numVertices, "binormals" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_TexCoords.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_TexCoords.m_items[i].m_T.m_count, numVertices, "texture coordinates" );
+	}
+	for ( unsigned int i = 0; i < pipelineData.m_BoneInfluences.m_count; ++i )
+	{
+		CheckNumElements( pipelineData.m_BoneInfluences.m_items[i].m_I.m_count, numVertices, "bone influences" );
+	}
+	if ( pipelineData.m_BoneInfluences.m_count > pipelineData.m_Vertices.m_count )
+		System::Console::WriteLine( "Warning: The mesh has {0} bone influences for each vertex but only {1} positions. The other influences are left out.", pipelineData.m_BoneInfluences.m_count, pipelineData.m_Vertices.m_count );
+}
+
 void DetermineVertexDataContents( const SageBinaryData::W3DMeshPipelineVertexData &pipelineData, std::vector<DataMapping> &mappings )
 {
 	mappings.clear();
@@ -290,6 +334,9 @@ void ComputeBoneMappingTable( const SageBinaryData::W3DMeshPipelineVertexData &p
 			bones.insert( influences.m_items[j].m_Bone );
 		}
 	}
+	// The vertices hold the index into the table as one byte.
+	if ( bones.size() > 256 )
+		throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::InvalidArgument, "The mesh uses {0} bones. The limit is 256.", (unsigned int)bones.size() );
 	if ( !bones.empty() )
 	{
 		boneMappingTable.assign( bones.begin(), bones.end() );
@@ -362,6 +409,7 @@ void BuildVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pipelineD
 	else if ( platform == TargetPlatform::Xbox360 )
 		dataHandlers = DataHandlers_Xenon;
 
+	CheckVertexData( pipelineData );
 	std::vector<DataMapping> mappings;
 	DetermineVertexDataContents( pipelineData, mappings );
 	int vertexSize = DetermineVertexDataLayout( mappings, dataHandlers, tracker );

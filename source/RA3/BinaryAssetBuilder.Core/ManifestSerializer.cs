@@ -53,6 +53,8 @@ namespace BinaryAssetBuilder.Core
 
 		private ManifestHeader _Header;
 
+		private bool _ManifestIsCurrent;
+
 		private static InstanceHandle breakHandle = new InstanceHandle(568797146, 2920827972);
 
 		private static byte[] _LinkedBuffer = new byte[LinkedBufferSize];
@@ -133,7 +135,8 @@ namespace BinaryAssetBuilder.Core
 			_TargetPlatformCacheRoot = Settings.Current.BuildCache ? Path.Combine(Settings.Current.BuildCacheDirectory, _Platform.ToString()) : null;
 			_ManifestFile = _OutputDirectory + ".manifest";
 			_OldManifestFile = _OutputDirectory + ".old.manifest";
-			_VersionFile = _OutputDirectory.Remove(_OutputDirectory.LastIndexOf(Settings.Current.CustomPostfix)) + ".version";
+			string customPostfix = Settings.Current.CustomPostfix;
+			_VersionFile = (string.IsNullOrEmpty(customPostfix) ? _OutputDirectory : _OutputDirectory.Substring(0, _OutputDirectory.Length - customPostfix.Length)) + ".version";
 			if (File.Exists(_OldManifestFile))
 			{
 				File.Delete(_OldManifestFile);
@@ -142,12 +145,18 @@ namespace BinaryAssetBuilder.Core
 			{
 				try
 				{
-					_Header = new ManifestHeader();
+					ManifestHeader header = new ManifestHeader();
 					using (FileStream input = File.OpenRead(_ManifestFile))
 					{
-						_Header.LoadFromStream(input, Settings.Current.BigEndian);
+						header.LoadFromStream(input, Settings.Current.BigEndian);
 					}
 					File.Move(_ManifestFile, _OldManifestFile);
+					_Header = header;
+				}
+				catch (EndOfStreamException)
+				{
+					_Tracer.TraceWarning("Manifest '{0}' is incomplete. Rebuilding it.", _ManifestFile);
+					File.Delete(_ManifestFile);
 				}
 				catch (Exception innerException)
 				{
@@ -198,10 +207,9 @@ namespace BinaryAssetBuilder.Core
 			{
 				manifest.Load(manifestPath, patchSearchPaths.ToArray());
 			}
-			catch (Exception)
+			catch (Exception e)
 			{
-				_Tracer.TraceError("Could not load {0}.", basePatchStream);
-				return;
+				throw new BinaryAssetBuilderException(e, ErrorCode.ReferencingError, "Could not load base patch stream {0}", basePatchStream);
 			}
 			_BasePatchStream = basePatchStream;
 			_BasePatchStreamRelativePath = baseStreamRelativePath;
@@ -268,29 +276,32 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		private static bool FilesAreEqual(string firstPath, string secondPath)
+		{
+			byte[] first = File.ReadAllBytes(firstPath);
+			byte[] second = File.ReadAllBytes(secondPath);
+			if (first.Length != second.Length)
+			{
+				return false;
+			}
+			for (int i = 0; i < first.Length; i++)
+			{
+				if (first[i] != second[i])
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
 		public void CommitManifest(AssetDeclarationDocument document)
 		{
 			uint allTypesHash = _DocumentProcessor.Plugins.DefaultPlugin.GetAllTypesHash();
-			if (_Header != null)
+			string directory = Path.GetDirectoryName(_ManifestFile);
+			if (!Directory.Exists(directory))
 			{
-				if (_Header.IsLinked == Settings.Current.LinkedStreams && _Header.Version == ManifestHeader.LatestVersion && _Header.StreamChecksum == document.OutputChecksum && _Header.AllTypesHash == allTypesHash)
-				{
-					File.Move(_OldManifestFile, _ManifestFile);
-					_Tracer.TraceInfo("Old manifest is up to date.");
-					return;
-				}
-				File.Delete(_OldManifestFile);
-				_Tracer.TraceInfo("Regenerating manifest.");
+				Directory.CreateDirectory(directory);
 			}
-			else
-			{
-				string directory = Path.GetDirectoryName(_ManifestFile);
-				if (!Directory.Exists(directory))
-				{
-					Directory.CreateDirectory(directory);
-				}
-			}
-			_Header = new ManifestHeader();
 			MemoryStream assetEntries = new MemoryStream();
 			uint assetCount = 0;
 			uint totalInstanceDataSize = 0;
@@ -334,7 +345,7 @@ namespace BinaryAssetBuilder.Core
 				{
 					_Tracer.TraceInfo("Duplicating base stream asset {0} in patch stream due to ordering change.", instance.Handle.FullName);
 				}
-				if (AssetLocation.BasePatchStream == location && lastBasePosition < basePosition && basePosition >= 0 && Settings.Current.LinkedStreams)
+				if (AssetLocation.BasePatchStream == location && (!Settings.Current.LinkedStreams || lastBasePosition < basePosition && basePosition >= 0))
 				{
 					entry.InstanceDataSize = 0;
 					entry.RelocationDataSize = 0;
@@ -376,7 +387,8 @@ namespace BinaryAssetBuilder.Core
 				}
 			}
 			byte[] entryData = assetEntries.GetBuffer();
-			using (FileStream manifestStream = new FileStream(_ManifestFile, FileMode.Create))
+			string temporaryFile = _ManifestFile + ".tmp";
+			using (FileStream manifestStream = new FileStream(temporaryFile, FileMode.Create))
 			{
 				ManifestHeader header = new ManifestHeader();
 				header.StreamChecksum = document.OutputChecksum;
@@ -399,6 +411,29 @@ namespace BinaryAssetBuilder.Core
 				sourceFileNames.SaveToStream(manifestStream);
 			}
 			assetEntries.Close();
+			// The checksum in the header does not cover the referenced and base manifests, so the whole file is compared.
+			_ManifestIsCurrent = _Header != null && FilesAreEqual(temporaryFile, _OldManifestFile);
+			if (_ManifestIsCurrent)
+			{
+				File.Delete(temporaryFile);
+				File.Move(_OldManifestFile, _ManifestFile);
+				_Tracer.TraceInfo("Old manifest is up to date.");
+				return;
+			}
+			if (_IsLinked)
+			{
+				// They do not fit the new manifest. If one cannot be deleted, there is no manifest and the next build links again.
+				DeleteLinked(_OutputDirectory + ".bin");
+				DeleteLinked(_OutputDirectory + ".imp");
+				DeleteLinked(_OutputDirectory + ".relo");
+			}
+			if (_Header != null)
+			{
+				_Tracer.TraceInfo("Regenerating manifest.");
+				File.Delete(_OldManifestFile);
+			}
+			File.Delete(_ManifestFile);
+			File.Move(temporaryFile, _ManifestFile);
 		}
 
 		private void AppendAsset(Stream source, BinaryWriter destination, int length)
@@ -416,12 +451,25 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		private static void DeleteLinked(string path)
+		{
+			try
+			{
+				File.Delete(path);
+			}
+			catch (IOException e)
+			{
+				throw new BinaryAssetBuilderException(e, ErrorCode.LockedFile, "Unable to delete '{0}'. Make sure no other application is writing to or reading from this file while the data build is running.", path);
+			}
+			catch (UnauthorizedAccessException e)
+			{
+				throw new BinaryAssetBuilderException(e, ErrorCode.LockedFile, "Unable to delete '{0}'. Make sure no other application is writing to or reading from this file while the data build is running.", path);
+			}
+		}
+
 		private void MoveLinked(string linkPath, string linkPathExisting, string ext)
 		{
-			if (File.Exists(linkPathExisting + ext))
-			{
-				File.Delete(linkPathExisting + ext);
-			}
+			DeleteLinked(linkPathExisting + ext);
 			File.Move(linkPath + ext, linkPathExisting + ext);
 		}
 
@@ -460,7 +508,8 @@ namespace BinaryAssetBuilder.Core
 					relocationSize += asset.RelocationFileSize;
 				}
 			}
-			if (LinkedFileIsCurrent(linkPathExisting + ".bin", checksum, instanceSize) &&
+			// The manifest says where each asset lies in them, so a changed one needs new files.
+			if (_ManifestIsCurrent && LinkedFileIsCurrent(linkPathExisting + ".bin", checksum, instanceSize) &&
 				LinkedFileIsCurrent(linkPathExisting + ".imp", checksum, importsSize) &&
 				LinkedFileIsCurrent(linkPathExisting + ".relo", checksum, relocationSize))
 			{
@@ -501,30 +550,22 @@ namespace BinaryAssetBuilder.Core
 			MoveLinked(linkPath, linkPathExisting, ".relo");
 		}
 
+		private static FileInfo[] GetBuiltFiles(DirectoryInfo directory, string extension)
+		{
+			List<FileInfo> files = new List<FileInfo>();
+			foreach (FileInfo file in directory.GetFiles())
+			{
+				if (file.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(extension + ".tmp", StringComparison.OrdinalIgnoreCase))
+				{
+					files.Add(file);
+				}
+			}
+			return files.ToArray();
+		}
+
 		public void CleanOutput()
 		{
-			bool sameDirectory = Path.GetFullPath(_IntermediateOutputDirectory) == Path.GetFullPath(_OutputDirectory);
-			DirectoryInfo outputDirectory = new DirectoryInfo(_OutputDirectory);
-			if (outputDirectory.Exists)
-			{
-				FileInfo[] files = outputDirectory.GetFiles();
-				foreach (FileInfo file in files)
-				{
-					file.Delete();
-				}
-			}
-			if (!sameDirectory)
-			{
-				DirectoryInfo intermediateDirectory = new DirectoryInfo(_IntermediateOutputDirectory);
-				if (intermediateDirectory.Exists)
-				{
-					FileInfo[] files = intermediateDirectory.GetFiles();
-					foreach (FileInfo file in files)
-					{
-						file.Delete();
-					}
-				}
-			}
+			// Without an output directory the output lies beside the sources, so only files the builder makes are deleted.
 			int assetFileCount = _AssetFileCount;
 			int customDataFileCount = _CustomDataFileCount;
 			string oldInstanceCount = "n/a";
@@ -541,7 +582,7 @@ namespace BinaryAssetBuilder.Core
 			DirectoryInfo assetDirectory = new DirectoryInfo(_AssetDirectory);
 			if (assetDirectory.Exists)
 			{
-				FileInfo[] assetFiles = assetDirectory.GetFiles();
+				FileInfo[] assetFiles = GetBuiltFiles(assetDirectory, ".asset");
 				if (_ValidOldOutputInstances && assetFileCount == assetFiles.Length && !Settings.Current.ForceSlowCleanup)
 				{
 					if (_OldOutputInstances.Count == 0)
@@ -583,7 +624,7 @@ namespace BinaryAssetBuilder.Core
 			DirectoryInfo customDataDirectory = new DirectoryInfo(_CustomDataDirectory);
 			if (customDataDirectory.Exists)
 			{
-				FileInfo[] customDataFiles = customDataDirectory.GetFiles();
+				FileInfo[] customDataFiles = GetBuiltFiles(customDataDirectory, ".cdata");
 				if (_ValidOldOutputInstances && customDataFileCount == customDataFiles.Length && !Settings.Current.ForceSlowCleanup)
 				{
 					if (_OldOutputInstances.Count == 0)
@@ -609,7 +650,8 @@ namespace BinaryAssetBuilder.Core
 					foreach (FileInfo file in customDataFiles)
 					{
 						string fileBase = Path.GetFileNameWithoutExtension(file.Name).ToLower();
-						if (!_Assets.ContainsKey(fileBase) || file.Extension != ".cdata")
+						BinaryAsset existingAsset = null;
+						if (file.Extension != ".cdata" || !_Assets.TryGetValue(fileBase, out existingAsset) || !existingAsset.IsOutputAsset)
 						{
 							file.Delete();
 						}

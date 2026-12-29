@@ -15,7 +15,8 @@ namespace BinaryAssetBuilder.Core
 	[Serializable]
 	public class AssetDeclarationDocument : IXmlSerializable
 	{
-		private class XmlNodeWithMetaData
+		// LinkedList.Find only uses the Equals below through IEquatable.
+		private class XmlNodeWithMetaData : IEquatable<XmlNodeWithMetaData>
 		{
 			public XmlNode Node;
 
@@ -292,10 +293,9 @@ namespace BinaryAssetBuilder.Core
 				SourceDirectory = Path.GetDirectoryName(SourcePath);
 				DocumentHash = HashItem.Hash;
 				ConfigurationName = configuration;
-				string dataRoot = FileNameResolver.GetDataRoot(SourcePath);
-				if (!string.IsNullOrEmpty(dataRoot))
+				string pathFromRoot = FileNameResolver.GetPathFromRoot(SourcePath);
+				if (pathFromRoot != null)
 				{
-					string pathFromRoot = SourcePath.Substring(dataRoot.Length + 1);
 					string directoryName = Path.GetDirectoryName(pathFromRoot);
 					SourcePathFromRoot = Path.Combine(directoryName, Path.GetFileNameWithoutExtension(SourcePath));
 					LogicalSourcePath = "DATA:" + pathFromRoot.Replace('\\', '/');
@@ -658,6 +658,12 @@ namespace BinaryAssetBuilder.Core
 							reloadReason = "plugin output changed";
 							break;
 						}
+						if (instance.Handle.TypeName == "UnlockableEntitlement")
+						{
+							// The verifier compares the ids of all of them, so it has to see those that did not change too.
+							reloadReason = "unlockables are verified together";
+							break;
+						}
 					}
 				}
 			}
@@ -812,6 +818,11 @@ namespace BinaryAssetBuilder.Core
 			{
 				throw new BinaryAssetBuilderException(xmlError, ErrorCode.XmlFormattingError);
 			}
+			catch (Exception loadError)
+			{
+				// xi:include wraps the error that says what is wrong in others.
+				throw new BinaryAssetBuilderException(loadError.GetBaseException(), ErrorCode.XmlFormattingError, "Unable to load '{0}' or a file it takes in with xi:include", SourcePath);
+			}
 			finally
 			{
 				_Current.XmlReader.Close();
@@ -885,16 +896,6 @@ namespace BinaryAssetBuilder.Core
 			{
 				_Current.NodeSourceInfoSet.AddFirst(new XmlNodeWithMetaData(e.Node, lineInfo.LineNumber));
 			}
-		}
-
-		public void FromLastHack()
-		{
-			if (_Current != null)
-			{
-				return;
-			}
-			_Current = new CurrentState();
-			_Current.FromLast(this, _Last);
 		}
 
 		public void Open(DocumentProcessor documentProcessor, FileHashItem hashItem, string logicalPath, string configuration)
@@ -1103,8 +1104,18 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
-		private void OverrideInstance(InstanceDeclaration instance)
+		private void OverrideInstance(InstanceDeclaration instance, List<InstanceDeclaration> heirs)
 		{
+			if (instance.PrevalidationXmlHash != 0)
+			{
+				// Already done as the base of an instance further up in the file.
+				return;
+			}
+			if (heirs.Contains(instance))
+			{
+				throw new BinaryAssetBuilderException(ErrorCode.CircularDependency, "Instance {0} inherits from itself by way of {1}.", instance.Handle, heirs[heirs.Count - 1].Handle);
+			}
+			heirs.Add(instance);
 			if (instance.InheritFromHandle != null)
 			{
 				XmlNode baseNode = null;
@@ -1131,10 +1142,7 @@ namespace BinaryAssetBuilder.Core
 				}
 				else if (location == FindLocation.Self)
 				{
-					if (baseInstance.PrevalidationXmlHash == 0)
-					{
-						OverrideInstance(baseInstance);
-					}
+					OverrideInstance(baseInstance, heirs);
 					baseNode = baseInstance.XmlNode;
 				}
 				else if (location == FindLocation.None)
@@ -1249,6 +1257,11 @@ namespace BinaryAssetBuilder.Core
 					Directory.CreateDirectory(asset.CustomDataOutputDirectory);
 				}
 			}
+			if (declaration.HasCustomData && Directory.Exists(asset.AssetOutputDirectory))
+			{
+				// An old asset would make the custom data look complete if the build stops while writing it.
+				File.Delete(Path.Combine(asset.AssetOutputDirectory, asset.AssetFileName));
+			}
 			DateTime start = DateTime.Now;
 			IAssetBuilderPlugin plugin = _Current.DocumentProcessor.Plugins.GetPlugin(asset.Instance.Handle.TypeId);
 			asset.Buffer = plugin.ProcessInstance(asset.Instance);
@@ -1259,7 +1272,7 @@ namespace BinaryAssetBuilder.Core
 		{
 			foreach (InstanceDeclaration selfInstance in SelfInstances)
 			{
-				OverrideInstance(selfInstance);
+				OverrideInstance(selfInstance, new List<InstanceDeclaration>());
 			}
 		}
 
@@ -1270,7 +1283,12 @@ namespace BinaryAssetBuilder.Core
 			XPathNodeIterator tags = navigator.Evaluate("/ea:AssetDeclaration/ea:Tags/child::*", _Current.NamespaceManager) as XPathNodeIterator;
 			foreach (XPathNavigator tag in tags)
 			{
-				_Current.Tags.Add(tag.GetAttribute("name", ""), tag.GetAttribute("value", ""));
+				string name = tag.GetAttribute("name", "");
+				if (_Current.Tags.ContainsKey(name))
+				{
+					throw new BinaryAssetBuilderException(ErrorCode.XmlFormattingError, "Tag '{0}' is defined twice in '{1}'.", name, SourcePath);
+				}
+				_Current.Tags.Add(name, tag.GetAttribute("value", ""));
 			}
 		}
 
@@ -1285,8 +1303,22 @@ namespace BinaryAssetBuilder.Core
 				definition.Document = this;
 				definition.OriginalValue = define.GetAttribute("value", "");
 				definition.Name = define.GetAttribute("name", "");
-				definition.IsOverride = define.GetAttribute("override", "") == "true";
+				string isOverride = define.GetAttribute("override", "").Trim();
+				definition.IsOverride = isOverride == "true" || isOverride == "1";
 				_Current.SelfDefines.Add(definition);
+			}
+		}
+
+		private InclusionType GetInclusionType(XPathNavigator include)
+		{
+			string type = include.GetAttribute("type", "");
+			try
+			{
+				return (InclusionType)Enum.Parse(typeof(InclusionType), type, true);
+			}
+			catch (ArgumentException)
+			{
+				throw new BinaryAssetBuilderException(ErrorCode.XmlFormattingError, "The include of '{0}' in '{1}' has the type '{2}'. It has to be reference, instance or all.", include.GetAttribute("source", ""), SourcePath, type);
 			}
 		}
 
@@ -1299,7 +1331,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				string logicalPath = include.GetAttribute("source", "").Trim().ToLower();
 				string physicalPath = FileNameResolver.ResolvePath(SourceDirectory, logicalPath).ToLower();
-				InclusionItem inclusion = new InclusionItem(logicalPath, physicalPath, (InclusionType)Enum.Parse(typeof(InclusionType), include.GetAttribute("type", ""), true));
+				InclusionItem inclusion = new InclusionItem(logicalPath, physicalPath, GetInclusionType(include));
 				_Current.InclusionItems.Add(inclusion);
 				if (inclusion.Type == InclusionType.Instance)
 				{
@@ -1637,74 +1669,60 @@ namespace BinaryAssetBuilder.Core
 				return;
 			}
 			_Current.OutputInstanceSet.Add(instance.Handle, instance);
-			if (instance.ValidatedReferencedInstances != null)
+			// An instance shared by several streams can find other assets in each of them.
+			instance.ValidatedReferencedInstances = new List2<InstanceHandle>();
+			instance.AllDependentInstances = new InstanceHandleSet();
+			foreach (InstanceHandle reference in instance.ReferencedInstances)
 			{
-				foreach (InstanceHandle reference in instance.ValidatedReferencedInstances)
+				FindLocation location = FindLocation.None;
+				InstanceDeclaration referenced = ResolveReference(instance, reference, out location);
+				if (referenced != null)
 				{
-					FindLocation location = FindLocation.None;
-					InstanceDeclaration referenced = ResolveReference(instance, reference, out location);
-					if (referenced != null && location != FindLocation.External)
+					if (location != FindLocation.External)
 					{
+						instance.AllDependentInstances.TryAdd(referenced.Handle);
 						AddOutputInstance(referenced);
-					}
-				}
-			}
-			else
-			{
-				instance.ValidatedReferencedInstances = new List2<InstanceHandle>();
-				instance.AllDependentInstances = new InstanceHandleSet();
-				foreach (InstanceHandle reference in instance.ReferencedInstances)
-				{
-					FindLocation location = FindLocation.None;
-					InstanceDeclaration referenced = ResolveReference(instance, reference, out location);
-					if (referenced != null)
-					{
-						if (location != FindLocation.External)
+						if (referenced.AllDependentInstances != null)
 						{
-							instance.AllDependentInstances.TryAdd(referenced.Handle);
-							AddOutputInstance(referenced);
-							if (referenced.AllDependentInstances != null)
+							foreach (InstanceHandle dependent in referenced.AllDependentInstances)
 							{
-								foreach (InstanceHandle dependent in referenced.AllDependentInstances)
-								{
-									instance.AllDependentInstances.TryAdd(dependent);
-								}
+								instance.AllDependentInstances.TryAdd(dependent);
 							}
 						}
-						instance.ValidatedReferencedInstances.Add(referenced.Handle);
-						continue;
 					}
+					instance.ValidatedReferencedInstances.Add(referenced.Handle);
+					continue;
+				}
+				if (Settings.Current.ErrorLevel > 0)
+				{
+					throw new BinaryAssetBuilderException(ErrorCode.UnknownReference, "Unknown referenced asset: {0}", reference);
+				}
+				if (_Current.DocumentProcessor.MissingReferences.TryAdd(reference))
+				{
+					_Tracer.TraceWarning("Unknown asset '{0}' referenced from '{1}' in 'file://{2}'", reference.Name, instance.Handle.Name, instance.Document.SourcePath);
+				}
+				instance.ValidatedReferencedInstances.Add(reference);
+			}
+			foreach (InstanceHandle reference in instance.WeakReferencedInstances)
+			{
+				FindLocation location = FindLocation.None;
+				InstanceDeclaration referenced = ResolveReference(instance, reference, out location);
+				if (referenced != null && location == FindLocation.Tentative)
+				{
+					// The manifest does not list it, as the order of the stream does not follow weak references.
+					AddOutputInstance(referenced);
+				}
+			}
+			foreach (string referencedFile in instance.ReferencedFiles)
+			{
+				FileHashItem hashItem = null;
+				if (!instance.Document.TryGetFileHashItem(referencedFile, out hashItem))
+				{
 					if (Settings.Current.ErrorLevel > 0)
 					{
-						throw new BinaryAssetBuilderException(ErrorCode.UnknownReference, "Unknown referenced asset: {0}", reference);
+						throw new BinaryAssetBuilderException(ErrorCode.FileNotFound, "Referenced file not found: {0}", referencedFile);
 					}
-					if (_Current.DocumentProcessor.MissingReferences.TryAdd(reference))
-					{
-						_Tracer.TraceWarning("Unknown asset '{0}' referenced from '{1}' in 'file://{2}'", reference.Name, instance.Handle.Name, instance.Document.SourcePath);
-					}
-					instance.ValidatedReferencedInstances.Add(reference);
-				}
-				foreach (InstanceHandle reference in instance.WeakReferencedInstances)
-				{
-					FindLocation location = FindLocation.None;
-					InstanceDeclaration referenced = ResolveReference(instance, reference, out location);
-					if (referenced != null && location == FindLocation.Tentative)
-					{
-						AddOutputInstance(referenced);
-						instance.ValidatedReferencedInstances.Add(referenced.Handle);
-					}
-				}
-				foreach (string referencedFile in instance.ReferencedFiles)
-				{
-					FileHashItem hashItem = null;
-					if (!instance.Document.TryGetFileHashItem(referencedFile, out hashItem))
-					{
-						if (Settings.Current.ErrorLevel > 0)
-						{
-							throw new BinaryAssetBuilderException(ErrorCode.FileNotFound, "Referenced file not found: {0}", referencedFile);
-						}
-						_Tracer.TraceWarning("Referenced file not found: {0}", referencedFile);
-					}
+					_Tracer.TraceWarning("Referenced file not found: {0}", referencedFile);
 				}
 			}
 		}
@@ -1862,7 +1880,8 @@ namespace BinaryAssetBuilder.Core
 					}
 				}
 			}
-			if (Settings.Current.StableSort)
+			// The assets a linked patch stream takes from its base stream must keep the order they have there.
+			if (Settings.Current.StableSort || (Settings.Current.LinkedStreams && outputManager.BasePatchStreamManifest != null))
 			{
 				StableSort(outputManager);
 			}
@@ -1992,15 +2011,17 @@ namespace BinaryAssetBuilder.Core
 
 		public static void Close()
 		{
-			if (AssetRecordWriter != null)
+			if (AssetRecordWriter == null)
 			{
-				AssetRecordWriter.WriteEndDocument();
-				AssetRecordWriter.Flush();
-				AssetRecordWriter.Close();
-				AssetRecordWriter = null;
-				FileNameFullyQualified = null;
-				RecordedAssets = null;
+				// No asset was built. The string hashes include the report all the same.
+				InitAssetRecordWriter();
 			}
+			AssetRecordWriter.WriteEndDocument();
+			AssetRecordWriter.Flush();
+			AssetRecordWriter.Close();
+			AssetRecordWriter = null;
+			FileNameFullyQualified = null;
+			RecordedAssets = null;
 		}
 
 		public static void WriteAssetReportInclude(XmlWriter writer)

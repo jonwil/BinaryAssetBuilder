@@ -54,6 +54,19 @@ void SIMEXI_remapITUToWave( SSOUND *sound )
 	}
 }
 
+// Moves past a chunk's data, and past the pad byte of an odd size if the file has one.
+static bool skipchunk( Simex::FileHandle *g, unsigned int size )
+{
+	__int64 next = Simex::FileHandle::Tell( g ) + size;
+	if ( next > Simex::FileHandle::Len( g ) )
+		return false;
+	Simex::FileHandle::Seek( g, next );
+	unsigned char pad;
+	if ( ( size & 1 ) && Simex::FileHandle::Read( g, &pad, 1 ) == 1 && pad != 0 )
+		Simex::FileHandle::Seek( g, next );
+	return true;
+}
+
 __int64 findchunk( Simex::FileHandle *g, const char *id, int *count )
 {
 	unsigned char chunk[8];
@@ -78,10 +91,9 @@ __int64 findchunk( Simex::FileHandle *g, const char *id, int *count )
 				currentpos += 12;
 			else
 			{
-				unsigned int size = Simex::FileHandle::GetI( &chunk[4], 4 );
-				if ( (__int64)size + 8 > filelength - currentpos )
+				if ( !skipchunk( g, Simex::FileHandle::GetI( &chunk[4], 4 ) ) )
 					goto notfound;
-				currentpos += size + ( size & 1 ) + 8;
+				currentpos = Simex::FileHandle::Tell( g );
 			}
 			Simex::FileHandle::Seek( g, currentpos );
 		}
@@ -140,11 +152,8 @@ int iswave( const char *filename, __int64 offset, Simex::FileHandle *g )
 		{
 			if ( strncmp( (const char *)chunkheader, "fmt ", 4 ) )
 			{
-				unsigned int size = Simex::FileHandle::GetI( &chunkheader[4], 4 );
-				__int64 next = Simex::FileHandle::Tell( g ) + size + ( size & 1 );
-				if ( next > Simex::FileHandle::Len( g ) )
+				if ( !skipchunk( g, Simex::FileHandle::GetI( &chunkheader[4], 4 ) ) )
 					break;
-				Simex::FileHandle::Seek( g, next );
 			}
 			else
 			{
@@ -191,11 +200,8 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 	{
 		if ( strncmp( (const char *)subchunk, "fmt ", 4 ) )
 		{
-			unsigned int size = Simex::FileHandle::GetI( &subchunk[4], 4 );
-			__int64 next = Simex::FileHandle::Tell( instance->g ) + size + ( size & 1 );
-			if ( next > Simex::FileHandle::Len( instance->g ) )
+			if ( !skipchunk( instance->g, Simex::FileHandle::GetI( &subchunk[4], 4 ) ) )
 				break;
-			Simex::FileHandle::Seek( instance->g, next );
 		}
 		else
 		{
@@ -277,7 +283,10 @@ int infowave( SINSTANCE *instance, SINFO **info, int element )
 		goto fail;
 	}
 	if ( Simex::FileHandle::GetI( &subchunk[4], 4 ) > Simex::FileHandle::Len( instance->g ) - Simex::FileHandle::Tell( instance->g ) )
+	{
+		SIMEXI_setlasterr( "The data chunk is longer than the file." );
 		goto fail;
+	}
 	sound->samplerate = Simex::FileHandle::GetI( &wfmt[12], 4 );
 	sound->numsamples = Simex::FileHandle::GetI( &subchunk[4], 4 ) / sound->channels;
 	if ( Simex::FileHandle::GetI( &wfmt[22], 2 ) == 8 )

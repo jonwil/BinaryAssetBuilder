@@ -56,6 +56,12 @@ void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &help
 	}
 }
 
+static void CheckFrames( unsigned int first, unsigned int count, unsigned int numFrames )
+{
+	if ( first > numFrames || count > numFrames - first )
+		throw gcnew BinaryAssetBuilderException( ErrorCode::XmlFormattingError, "An animation channel has frames {0} to {1}, but the animation only has {2} frames.", first, first + count - 1, numFrames );
+}
+
 AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 {
 	AssetBuffer ^buffer;
@@ -119,7 +125,9 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 		settings.m_ForceReductionRate = 1.0f;
 	}
 
-	CopyReference( runtime->m_Hierarchy, animation->m_Hierarchy, runtimeTracker );
+	// Without a hierarchy there is no reference to import.
+	if ( declaration->ReferencedInstances->Count > 0 )
+		CopyReference( runtime->m_Hierarchy, animation->m_Hierarchy, runtimeTracker );
 	runtime->m_NumFrames = helper.EndianToPlatform( animation->m_NumFrames );
 	runtime->m_FrameRate = helper.EndianToPlatform( animation->m_FrameRate );
 	runtimeTracker.Push( &runtime->m_Channels.m_items, animation->m_Channels.m_count );
@@ -155,6 +163,7 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 				{
 					frames[f].m_Frame = f;
 				}
+				CheckFrames( channel->m_FirstFrame, scalar->m_Frame.Count(), animation->m_NumFrames );
 				for ( unsigned int k = 0; k < scalar->m_Frame.Count(); k++ )
 				{
 					SageBinaryData::AnimationChannelScalar::Frame *src = &scalar->m_Frame.m_items[k];
@@ -178,6 +187,7 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 				{
 					frames[f].m_Frame = f;
 				}
+				CheckFrames( channel->m_FirstFrame, quaternion->m_Frame.Count(), animation->m_NumFrames );
 				for ( unsigned int k = 0; k < quaternion->m_Frame.Count(); k++ )
 				{
 					SageBinaryData::AnimationChannelQuaternion::Frame *src = &quaternion->m_Frame.m_items[k];
@@ -197,7 +207,13 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 		CompressedAdaptiveDelta *adaptiveDelta = NULL;
 		if ( settings.m_AllowAdaptiveDelta )
 			adaptiveDelta = CompressedAdaptiveDelta::Compress( *channel, frames, settings );
-		if ( !adaptiveDelta || settings.m_AllowTimeCoded )
+		if ( animation->m_NumFrames > 0x8000 )
+		{
+			// A time code has 15 bits for the frame.
+			if ( !adaptiveDelta )
+				throw gcnew BinaryAssetBuilderException( ErrorCode::XmlFormattingError, "Animation {0} has {1} frames. Above 32768 every channel needs adaptive delta compression, which cannot hold binary movements.", declaration, animation->m_NumFrames );
+		}
+		else if ( !adaptiveDelta || settings.m_AllowTimeCoded )
 			timecoded = CompressedTimecoded::Compress( *channel, frames, settings );
 		if ( adaptiveDelta && ( !timecoded || timecoded->EstimateSize() >= adaptiveDelta->EstimateSize() ) )
 			adaptiveDelta->WriteOut( runtimeTracker, helper, (SageBinaryData::AnimationChannelDelta *&)runtime->m_Channels.m_items[i] );

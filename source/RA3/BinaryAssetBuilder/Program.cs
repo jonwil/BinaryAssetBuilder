@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Configuration;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Remoting;
@@ -85,6 +86,8 @@ namespace BinaryAssetBuilder
 
 			private Thread _babThread;
 
+			private readonly object _buildLock = new object();
+
 			private Mutex _ResidentBabReadyMutex;
 
 			private static ServerState _state;
@@ -168,7 +171,9 @@ namespace BinaryAssetBuilder
 			public void Initialize()
 			{
 				_state = ServerState.Loading;
-				_thePathMonitor = new PathMonitor(Settings.Current.ProcessedMonitorPaths);
+				// Only a resident instance builds more than once and needs to see what changes in between.
+				bool monitored = Settings.Current.Resident && Settings.Current.ProcessedMonitorPaths != null;
+				_thePathMonitor = new PathMonitor(monitored ? Settings.Current.ProcessedMonitorPaths : new string[0]);
 				_theSessionCache = new SessionCache();
 				_bab = new BinaryAssetBuilder();
 				_bab.Cache = TheSessionCache;
@@ -219,11 +224,20 @@ namespace BinaryAssetBuilder
 
 			public void StartBuild(string[] args)
 			{
-				if (SetupSettings(args))
+				lock (_buildLock)
 				{
-					_babThread = new Thread(_bab.Run);
-					_babThread.Name = "BabBuildThread";
-					_babThread.Start();
+					// The settings and the session cache are shared, so a build waits for the one before.
+					if (_babThread != null)
+					{
+						_babThread.Join();
+					}
+					if (SetupSettings(args))
+					{
+						_babThread = new Thread(_bab.Run);
+						_babThread.Name = "BabBuildThread";
+						_babThread.CurrentCulture = CultureInfo.InvariantCulture;
+						_babThread.Start();
+					}
 				}
 			}
 		}
@@ -235,28 +249,44 @@ namespace BinaryAssetBuilder
 		[STAThread]
 		private static void Main(string[] args)
 		{
-			using (ResidentInstance residentServer = new ResidentInstance())
+			// Numbers and case conversions must not depend on the language of Windows.
+			Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
+			try
 			{
-				if (residentServer.IsFirstInstance)
+				using (ResidentInstance residentServer = new ResidentInstance())
 				{
+					if (!residentServer.IsFirstInstance)
+					{
+						Console.WriteLine("Error: Another BinaryAssetBuilder is running. Nothing was built.");
+						Environment.ExitCode = -1;
+						return;
+					}
 					Application.EnableVisualStyles();
 					Application.SetCompatibleTextRenderingDefault(false);
 					_theResidentServer = residentServer;
-					if (residentServer.SetupSettings(args))
+					if (!residentServer.SetupSettings(args))
 					{
-						residentServer.Initialize();
-						if (Settings.Current.Resident)
-						{
-							_systemTrayForm = new SystemTrayForm();
-							_systemTrayForm.Hide();
-							Application.Run(_systemTrayForm);
-						}
-						else
-						{
-							residentServer.StartBuild(args);
-						}
+						bool showedHelp = args.Length > 0 && args[0] == "/?";
+						Environment.ExitCode = showedHelp ? 0 : -1;
+						return;
+					}
+					residentServer.Initialize();
+					if (Settings.Current.Resident)
+					{
+						_systemTrayForm = new SystemTrayForm();
+						_systemTrayForm.Hide();
+						Application.Run(_systemTrayForm);
+					}
+					else
+					{
+						residentServer.StartBuild(args);
 					}
 				}
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine((e is BinaryAssetBuilderException) ? "Error: " + e.Message : e.ToString());
+				Environment.ExitCode = -1;
 			}
 		}
 	}

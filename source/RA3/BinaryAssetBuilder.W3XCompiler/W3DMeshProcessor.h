@@ -2,7 +2,7 @@
 
 #include "AssetTypeW3D.h"
 
-#define ASSERT_THROW( condition ) if ( !( condition ) ) throw "Assert failed: " #condition
+#define ASSERT_THROW( condition ) if ( !( condition ) ) throw gcnew BinaryAssetBuilder::BinaryAssetBuilderException( BinaryAssetBuilder::ErrorCode::InternalError, "Assert failed: " #condition )
 
 namespace W3DMeshProcessor
 {

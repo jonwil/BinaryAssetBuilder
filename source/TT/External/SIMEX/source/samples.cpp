@@ -370,7 +370,10 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 		if ( samplesRequested <= 0 )
 			return ret;
 		if ( channels <= 0 || channels > SIMEX_MAXCHANNELS || size < (__int64)samplesRequested * channels * 2 || size > 0x7fffffff )
+		{
+			SIMEXI_setlasterr( "Couldn't read 16-bit samples from file." );
 			return 0;
+		}
 		void *pData = Simex::Allocator::Alloc( (int)size );
 		System *instance = System::GetInstance();
 		instance->Lock();
@@ -384,6 +387,7 @@ int simportSIGN16BIG_INTf( Simex::FileHandle *g, int channels, int startframe, i
 				pDecoder->Release();
 			if ( pData )
 				Simex::Allocator::Free( pData );
+			SIMEXI_setlasterr( "Couldn't read 16-bit samples from file." );
 			return 0;
 		}
 		pDecoder->Feed( pData, samplesRequested, Decoder::FEEDTYPE_NEW );

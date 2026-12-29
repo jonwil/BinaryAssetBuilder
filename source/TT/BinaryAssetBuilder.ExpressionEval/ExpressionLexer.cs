@@ -203,7 +203,7 @@ tryAgain:
 							break;
 						}
 						default:
-							if ((cached_LA1=='<') && (true))
+							if ((cached_LA1=='<') && (LA(2)=='='))
 							{
 								mLE(true);
 								theRetToken = returnToken_;
@@ -212,7 +212,7 @@ tryAgain:
 								mLS(true);
 								theRetToken = returnToken_;
 							}
-							else if ((cached_LA1=='>') && (true)) {
+							else if ((cached_LA1=='>') && (LA(2)=='=')) {
 								mGE(true);
 								theRetToken = returnToken_;
 							}

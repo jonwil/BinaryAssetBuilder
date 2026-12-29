@@ -78,6 +78,8 @@ namespace BinaryAssetBuilder.Core
 
 		private StringCollection _DocumentStack = new StringCollection();
 
+		private List<AssetDeclarationDocument> _StreamDocuments = new List<AssetDeclarationDocument>();
+
 		private SessionCache _Cache;
 
 		private SchemaSet _SchemaSet;
@@ -229,7 +231,7 @@ namespace BinaryAssetBuilder.Core
 				AssetDeclarationDocument result = null;
 				try
 				{
-					result = ProcessDocumentInternal(fileName, fileName, generateOutput, null, Settings.Current.BasePatchStream);
+					result = ProcessDocumentInternal(fileName, fileName, generateOutput, null, outputStringHashes ? Settings.Current.BasePatchStream : null);
 					succeeded = true;
 				}
 				finally
@@ -279,7 +281,14 @@ namespace BinaryAssetBuilder.Core
 			{
 				if (document.State == DocumentState.Complete)
 				{
-					return document;
+					if (_StreamDocuments.Contains(document))
+					{
+						return document;
+					}
+					// So far it was only included by another stream. Its own is still to be written.
+					_Tracer.TraceInfo("Reloading 'file://{0}' for new stream", document.SourcePath);
+					document.State = DocumentState.None;
+					document = OpenDocument(sourcePath, logicalPath);
 				}
 				if (!Settings.Current.SingleFile && string.IsNullOrEmpty(document.SourcePathFromRoot))
 				{
@@ -310,7 +319,12 @@ namespace BinaryAssetBuilder.Core
 				ProcessDocumentContents(document, outputManager, generateOutput);
 			}
 			document.Processing = false;
+			_DocumentStack.RemoveAt(_DocumentStack.Count - 1);
 			_CurrentDocumentStack.Pop();
+			if (generateOutput)
+			{
+				_StreamDocuments.Add(document);
+			}
 			_MaxTotalMemory = Math.Max(_MaxTotalMemory, GC.GetTotalMemory(false));
 			return document;
 		}
@@ -366,7 +380,6 @@ namespace BinaryAssetBuilder.Core
 				_Tracer.Message("{0} Stream complete", document.SourcePathFromRoot);
 				_TotalPrepareOutputTime += DateTime.Now - prepareStart;
 			}
-			_DocumentStack.RemoveAt(_DocumentStack.Count - 1);
 			document.MakeComplete();
 		}
 
@@ -399,11 +412,10 @@ namespace BinaryAssetBuilder.Core
 		public string GetExpectedOutputManifest(AssetDeclarationDocument parentDoc, InclusionItem item)
 		{
 			string physicalPath = item.PhysicalPath;
-			string dataRoot = Settings.Current.DataRoot;
+			string path = FileNameResolver.GetPathFromRoot(physicalPath);
 			string manifest;
-			if (!string.IsNullOrEmpty(dataRoot) && physicalPath.StartsWith(dataRoot, StringComparison.InvariantCultureIgnoreCase))
+			if (path != null)
 			{
-				string path = physicalPath.Substring(dataRoot.Length + 1);
 				string directoryName = Path.GetDirectoryName(path);
 				manifest = Path.Combine(directoryName, Path.GetFileNameWithoutExtension(physicalPath));
 			}
@@ -435,7 +447,7 @@ namespace BinaryAssetBuilder.Core
 				{
 					InstanceDeclaration instance = new InstanceDeclaration();
 					instance.InitializePrecompiled(asset);
-					parentDoc.ReferenceInstances.Add(instance);
+					parentDoc.ReferenceInstances.TryAdd(instance);
 				}
 				return true;
 			}
@@ -472,6 +484,10 @@ namespace BinaryAssetBuilder.Core
 				{
 					if (!found)
 					{
+						if (Settings.Current.ErrorLevel > 0)
+						{
+							throw new BinaryAssetBuilderException(ErrorCode.FileNotFound, "Input file '{0}' not found (referenced from file://{1}).", inclusion.LogicalPath, document.SourcePath);
+						}
 						_Tracer.TraceError("Input file '{0}' not found (referenced from file://{1}). Treating it as empty.", inclusion.LogicalPath, document.SourcePath);
 					}
 					bool isReference = inclusion.Type == InclusionType.Reference;

@@ -223,7 +223,12 @@ def fetch_curl(url, file, start, end, progress, stopped):
 
 def fetch_segments(archive, part, state, use_curl=False):
     """Download an archive with parallel requests. The segments done are noted in the file state."""
-    done = set(json.loads(state.read_text())) if part.is_file() and state.is_file() else set()
+    done = set()
+    if part.is_file() and state.is_file():
+        try:
+            done = set(json.loads(state.read_text()))
+        except ValueError:  # cut off while it was written
+            pass
     with open(part, 'ab') as file:
         file.truncate(archive.size)
     count = -(-archive.size // SEGMENT)

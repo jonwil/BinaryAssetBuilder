@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.Xml.Schema;
 
@@ -26,6 +27,9 @@ namespace BinaryAssetBuilder.Core
 
 		private readonly XmlSchemaSet m_schema;
 
+		// The elements that got text from the node being joined. More of its text is added to them, inherited text is replaced.
+		private readonly Dictionary<XmlNode, bool> m_joinedText = new Dictionary<XmlNode, bool>();
+
 		public static XmlNode Override(XmlSchemaSet docSchema, XmlDocument document, XmlNode baseNode, XmlNode overrideNode)
 		{
 			XmlNode result = document.CreateNode(baseNode.NodeType, baseNode.Name, baseNode.NamespaceURI);
@@ -35,6 +39,7 @@ namespace BinaryAssetBuilder.Core
 			if (joinAction == JoinAction.Append)
 			{
 				joiner.ReplaceXmlNode(result, baseNode, null, false, JoinAction.Append);
+				joiner.m_joinedText.Clear();
 			}
 			else if (joinAction == JoinAction.Remove)
 			{
@@ -221,8 +226,7 @@ namespace BinaryAssetBuilder.Core
 						}
 						else
 						{
-							refChild = null;
-							break;
+							return XmlParentNode.InsertBefore(newNode, childNode);
 						}
 					}
 					else
@@ -282,6 +286,20 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		private static void RemoveText(XmlNode node)
+		{
+			XmlNode child = node.FirstChild;
+			while (child != null)
+			{
+				XmlNode next = child.NextSibling;
+				if (child is XmlText || child is XmlCDataSection)
+				{
+					node.RemoveChild(child);
+				}
+				child = next;
+			}
+		}
+
 		private void ReplaceXmlNode(XmlNode dest, XmlNode src, XmlSchemaParticle parent, bool parentsMatch, JoinAction parentAction)
 		{
 			if (src.ChildNodes != null && src.ChildNodes.Count != 0)
@@ -295,12 +313,17 @@ namespace BinaryAssetBuilder.Core
 				foreach (XmlNode childNode in src.ChildNodes)
 				{
 					XmlQualifiedName childQualName = new XmlQualifiedName(childNode.Name, childNode.NamespaceURI);
-					if (childNode is XmlDeclaration || childNode is XmlComment)
+					if (childNode is XmlDeclaration || childNode is XmlComment || childNode is XmlProcessingInstruction)
 					{
 						continue;
 					}
-					if (childNode is XmlText)
+					if (childNode is XmlText || childNode is XmlCDataSection)
 					{
+						if (!m_joinedText.ContainsKey(dest))
+						{
+							RemoveText(dest);
+							m_joinedText.Add(dest, true);
+						}
 						XmlNode textNode = m_document.CreateNode(childNode.NodeType, childNode.Name, childNode.NamespaceURI);
 						textNode.Value = childNode.Value;
 						dest.AppendChild(textNode);

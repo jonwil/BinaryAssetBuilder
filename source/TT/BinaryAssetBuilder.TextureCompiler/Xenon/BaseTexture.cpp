@@ -253,9 +253,11 @@ HRESULT ProcessDDSTexture( D3DTexture *pTexture )
 	if ( FAILED( hr = g_pBundler->PadToAlignment( D3DTEXTURE_ALIGNMENT ) ) )
 		return hr;
 
+	// The pixels keep the byte order they have in the file, so the header asks for no swap.
+	D3DFORMAT HeaderFormat = (D3DFORMAT)MAKELEFMT( bTiled ? DstFormat | D3DFORMAT_TILED_MASK : DstFormat );
 	D3DTexture d3dtex;
 	XGSetTextureHeaderEx( BaseDesc.Width, BaseDesc.Height, NumMipLevels, 0,
-	                      (D3DFORMAT)XGGetGpuFormat( DstFormat ), 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
+	                      HeaderFormat, 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
 	                      BaseDesc.RowPitch, &d3dtex, NULL, NULL );
 
 	D3DTexture d3dtexByteSwapped;
@@ -354,9 +356,11 @@ HRESULT ProcessDDSCubeTexture( D3DCubeTexture *pTexture )
 	if ( FAILED( hr = g_pBundler->PadToAlignment( D3DTEXTURE_ALIGNMENT ) ) )
 		return hr;
 
+	// The pixels keep the byte order they have in the file, so the header asks for no swap.
+	D3DFORMAT HeaderFormat = (D3DFORMAT)MAKELEFMT( bTiled ? DstFormat | D3DFORMAT_TILED_MASK : DstFormat );
 	D3DCubeTexture d3dtex;
 	XGSetCubeTextureHeaderEx( max( BaseDesc.Width, BaseDesc.Height ), NumMipLevels, 0,
-	                          (D3DFORMAT)XGGetGpuFormat( DstFormat ), 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
+	                          HeaderFormat, 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
 	                          &d3dtex, NULL, NULL );
 
 	D3DCubeTexture d3dtexByteSwapped;
@@ -459,9 +463,11 @@ HRESULT ProcessDDSVolumeTexture( D3DVolumeTexture *pTexture )
 	if ( FAILED( hr = g_pBundler->PadToAlignment( D3DTEXTURE_ALIGNMENT ) ) )
 		return hr;
 
+	// The pixels keep the byte order they have in the file, so the header asks for no swap.
+	D3DFORMAT HeaderFormat = (D3DFORMAT)MAKELEFMT( bTiled ? DstFormat | D3DFORMAT_TILED_MASK : DstFormat );
 	D3DVolumeTexture d3dtex;
 	XGSetVolumeTextureHeaderEx( BaseDesc.Width, BaseDesc.Height, BaseDesc.Depth, NumMipLevels, 0,
-	                            (D3DFORMAT)XGGetGpuFormat( DstFormat ), 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
+	                            HeaderFormat, 0, 0, 0, XGHEADER_CONTIGUOUS_MIP_OFFSET,
 	                            &d3dtex, NULL, NULL );
 
 	D3DVolumeTexture d3dtexByteSwapped;
@@ -535,7 +541,8 @@ HRESULT CBaseTexture::SaveImage( DWORD *pdwDataSize, DWORD dwNumLevels, DWORD dw
 	if ( bTiled )
 		pTempBits = new BYTE[ dwBaseSize + dwMipSize ];
 
-	CHAR strError[256];
+	// Static, because the exceptions below carry a pointer to it out of this function.
+	static CHAR strError[256];
 
 	FLOAT fAlphaThreshold = 0.5f;
 	DWORD dwCopyFlags = XGCOMPRESS_NO_DITHERING;

@@ -163,7 +163,6 @@ static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
 
 		if ( delta >= 0.0f )
 		{
-			delta *= (float)( anim[1].m_Frame - anim[0].m_Frame );
 			for ( unsigned int i = 0; i < anim[0].m_Values.size(); i++ )
 			{
 				float diff = anim[1].m_Values[i] - anim[0].m_Values[i];
@@ -179,6 +178,10 @@ static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
 	for ( unsigned int i = 0; i < anim.size() - 2; i++ )
 	{
 		if ( anim[i].m_BinaryMove )
+			continue;
+
+		// Without this packet the jump to it would become a movement.
+		if ( anim[i + 1].m_BinaryMove )
 			continue;
 
 		if ( anim[i + 2].m_BinaryMove )
@@ -247,6 +250,10 @@ static int FindUselessPacketQ( const eastl::vector<SrcFrame> &anim, float delta 
 	for ( unsigned int i = 0; i < anim.size() - 2; i++ )
 	{
 		if ( anim[i].m_BinaryMove )
+			continue;
+
+		// Without this packet the jump to it would become a movement.
+		if ( anim[i + 1].m_BinaryMove )
 			continue;
 
 		if ( anim[i + 2].m_BinaryMove )
@@ -346,14 +353,15 @@ void CompressedTimecoded::WriteOut( Relo::Tracker &tracker, Endian::EndianHelper
 	dst->m_typeId = helper.EndianToPlatform( SageBinaryData::AnimationChannelTimecoded::TypeId );
 	dst->m_Type = (SageBinaryData::AnimationChannelType)helper.EndianToPlatform( (int)m_Type );
 	dst->m_NumFrames = helper.EndianToPlatform( m_Frames.size() );
-	dst->m_VectorLen = helper.EndianToPlatform( m_Frames.empty() ? 1 : m_Frames[0].m_Values.size() );
+	unsigned int vectorLen = m_Frames.empty() ? 1 : m_Frames[0].m_Values.size();
+	dst->m_VectorLen = helper.EndianToPlatform( vectorLen );
 	dst->m_Pivot = helper.EndianToPlatform( m_Pivot );
-	dst->m_Values.m_count = helper.EndianToPlatform( m_Frames.size() * m_Frames[0].m_Values.size() );
+	dst->m_Values.m_count = helper.EndianToPlatform( m_Frames.size() * vectorLen );
 	dst->m_FrameAndBinaryFlag.m_count = helper.EndianToPlatform( m_Frames.size() );
 
 	if ( !m_Frames.empty() )
 	{
-		tracker.Push( &dst->m_Values.m_items, m_Frames.size() * m_Frames[0].m_Values.size() );
+		tracker.Push( &dst->m_Values.m_items, m_Frames.size() * vectorLen );
 		tracker.Pop();
 		float *values = dst->m_Values.m_items;
 
@@ -424,6 +432,13 @@ CompressedAdaptiveDelta *CompressedAdaptiveDelta::Compress( const SageBinaryData
 {
 	if ( src.size() < 2 )
 		return NULL;
+
+	// This format cannot hold binary movements.
+	for ( eastl::vector<SrcFrame>::const_iterator it = src.begin(); it != src.end(); ++it )
+	{
+		if ( it->m_BinaryMove )
+			return NULL;
+	}
 
 	CompressedAdaptiveDelta *channel = new CompressedAdaptiveDelta;
 	channel->m_Type = srcCh.m_Type;

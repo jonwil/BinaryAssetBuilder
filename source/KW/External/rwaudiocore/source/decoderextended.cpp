@@ -24,7 +24,7 @@ DecoderExtended *DecoderExtended::CreateInstance( System *pSystem, unsigned int 
 	LinearAllocAddSize( &fullSize, storageSize, 128 );
 
 	DecoderExtended *pInstance;
-	pSystem->New( &pInstance, fullSize, 16 );
+	pSystem->New( &pInstance, fullSize, 128 );
 	if ( !pInstance )
 		return 0;
 	unsigned int allocAddress = ( unsigned int )pInstance + sizeof( DecoderExtended );

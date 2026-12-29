@@ -144,12 +144,12 @@ Plugin::!Plugin()
 		g_pD3DDevice->Release();
 	if ( g_pD3D )
 		g_pD3D->Release();
-	if ( g_Bundler )
-		delete g_Bundler;
-	if ( g_Buffer )
-		delete g_Buffer;
+	delete g_Bundler;
+	delete g_Buffer;
 	g_pD3DDevice = NULL;
 	g_pD3D = NULL;
+	g_Bundler = NULL;
+	g_Buffer = NULL;
 }
 
 void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
@@ -170,7 +170,8 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	presentParameters.AutoDepthStencilFormat = D3DFMT_D24S8;
 	presentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
 	presentParameters.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-	g_pD3D->CreateDevice( D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, 0, &presentParameters, &g_pD3DDevice );
+	if ( g_pD3D )
+		g_pD3D->CreateDevice( D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, 0, &presentParameters, &g_pD3DDevice );
 
 	g_Bundler = new XenonBundler( 102400, 1048576 );
 	g_Buffer = new SimpleBuffer( 67108864 );
@@ -279,13 +280,18 @@ void Plugin::EmbedXenonTexture( Relo::Tracker &tracker, TextureFileData &texture
 	tracker.Pop();
 }
 
+static bool ParseBoolean( String ^value )
+{
+	return value == "1" || ( value != "0" && Boolean::Parse( value ) );
+}
+
 void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureFileData &textureData, Relo::Tracker &tracker )
 {
 	String ^format;
 	String ^fileName = declaration->XmlNode->Attributes["File"]->Value;
-	bool isDDS = fileName->EndsWith( ".dds" );
+	bool isDDS = fileName->EndsWith( ".dds", StringComparison::OrdinalIgnoreCase );
 	if ( !File::Exists( fileName ) )
-		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture file referenced from the XML does not exist on disk!" );
+		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture file '{0}' does not exist.", fileName );
 
 	textureData.m_DataSize = 0;
 	textureData.m_Data = NULL;
@@ -311,9 +317,9 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 
 	AnsiString pathText( fileName );
 	const char *path = pathText.Get();
-	bool generateMipMaps = Boolean::Parse( declaration->Node->Attributes["GenerateMipMaps"]->Value );
+	bool generateMipMaps = ParseBoolean( declaration->Node->Attributes["GenerateMipMaps"]->Value );
 	String ^type = declaration->Node->Attributes["Type"]->Value;
-	bool allowAutomaticResize = Boolean::Parse( declaration->Node->Attributes["AllowAutomaticResize"]->Value );
+	bool allowAutomaticResize = ParseBoolean( declaration->Node->Attributes["AllowAutomaticResize"]->Value );
 
 	if ( _Platform == TargetPlatform::Xbox360 )
 	{
@@ -322,7 +328,9 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 			format = "D3DFMT_DXT1";
 		if ( isDDS )
 		{
-			g_Bundler->ProcessDDS( path, g_pD3DDevice );
+			if ( FAILED( g_Bundler->ProcessDDS( path, g_pD3DDevice ) ) )
+				throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
+			EmbedXenonTexture( tracker, textureData, *g_Bundler );
 		}
 		else
 		{
@@ -336,7 +344,10 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 				const char *xenonFormat = xenonFormatText.Get();
 				if ( type == "VolumeTexture" )
 				{
-					g_Bundler->Process3DTexture( image, xenonFormat, levels );
+					if ( image.width() % image.height() )
+						throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture's width is not a direct multiple of the height.  Cannot process it as a 3D texture." );
+					if ( FAILED( g_Bundler->Process3DTexture( image, xenonFormat, levels ) ) )
+						throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
 				}
 				else if ( type == "CubeTexture" )
 				{
@@ -352,27 +363,26 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 						{
 							while ( width > 256 || height > 256 )
 							{
-								width /= 2;
-								height /= 2;
+								width = width > 1 ? width / 2 : 1;
+								height = height > 1 ? height / 2 : 1;
 							}
 							_Tracer->TraceInfo( "Resizing the image from {0}x{1} to {2}x{3} on the Xenon.  Specify the 'AllowAutomaticResize' field in the texture XML to override this behavior.", image.width(), image.height(), width, height );
 						}
 					}
-					g_Bundler->Process2DTexture( image, xenonFormat, allowAutomaticResize, levels );
+					if ( FAILED( g_Bundler->Process2DTexture( image, xenonFormat, allowAutomaticResize, levels ) ) )
+						throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
 				}
+				EmbedXenonTexture( tracker, textureData, *g_Bundler );
 			}
 		}
-		EmbedXenonTexture( tracker, textureData, *g_Bundler );
 	}
 	else if ( isDDS )
 	{
-		FileStream ^stream = File::OpenRead( fileName );
-		if ( !stream->Length )
+		array<unsigned char> ^data = File::ReadAllBytes( fileName );
+		if ( !data->Length )
 			throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "Texture file has length 0" );
-		textureData.m_DataSize = (size_t)stream->Length;
+		textureData.m_DataSize = data->Length;
 		tracker.Push( (char **)&textureData.m_Data, textureData.m_DataSize );
-		array<unsigned char> ^data = gcnew array<unsigned char>( textureData.m_DataSize );
-		stream->Read( data, 0, textureData.m_DataSize );
 		pin_ptr<unsigned char> pinnedData = &data[0];
 		memcpy( textureData.m_Data, pinnedData, textureData.m_DataSize );
 		if ( _Platform == TargetPlatform::PlayStation3 )
@@ -380,7 +390,6 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 			textureData.m_DataSize = ReverseEndianness( textureData.m_DataSize );
 			Console::WriteLine( "is DDS PS3 reverse endian" );
 		}
-		stream->Close();
 		tracker.Pop();
 	}
 	else
@@ -416,8 +425,8 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 						{
 							while ( width > 256 || height > 256 )
 							{
-								width /= 2;
-								height /= 2;
+								width = width > 1 ? width / 2 : 1;
+								height = height > 1 ? height / 2 : 1;
 							}
 							options.PreScaleImage( (float)width, (float)height, kMipFilterCubic );
 							_Tracer->TraceInfo( "Resizing the image from {0}x{1} to {2}x{3} on the PS3.  Specify the 'AllowAutomaticResize' field in the texture XML to override this behavior.", image.width(), image.height(), width, height );
@@ -454,6 +463,7 @@ void Plugin::HandleOnDemandTextureType( gcroot<InstanceDeclaration ^> declaratio
 	Relo::Tracker tracker( &texture );
 	Endian::EndianHelper endian( isBigEndian );
 	Marshaler::Marshal( node, *texture, tracker );
+	Marshaler::EndianCorrect( *texture, endian );
 
 	TextureFileData *textureData;
 	Relo::Tracker textureTracker( &textureData );
@@ -461,9 +471,10 @@ void Plugin::HandleOnDemandTextureType( gcroot<InstanceDeclaration ^> declaratio
 	gcroot<AssetBuffer ^> customData = gcnew AssetBuffer();
 	FinalizeTracker( textureTracker, endian, customData );
 
-	FileStream ^stream = File::OpenWrite( declaration->CustomDataPath );
+	FileStream ^stream = File::Create( declaration->CustomDataPath );
 	unsigned int relocationDataSize = endian.EndianToPlatform( customData->RelocationData->Length );
 	AssetStream::AssetHeader header;
+	memset( &header, 0, sizeof( header ) );
 	header.Id.InstanceId = endian.EndianToPlatform( declaration->Handle->InstanceId );
 	header.Id.TypeId = endian.EndianToPlatform( declaration->Handle->TypeId );
 	header.TypeHash = endian.EndianToPlatform( declaration->Handle->TypeHash );
@@ -494,34 +505,25 @@ void Plugin::HandleTerrainTextureAtlas( gcroot<InstanceDeclaration ^> declaratio
 	Relo::Tracker runtimeTracker( &runtime );
 	Endian::EndianHelper endian( isBigEndian );
 	Marshaler::Marshal( node, *atlas, tracker );
-	if ( !atlas->m_Tile.m_count )
-		return;
-
 	TexturePacker packer( atlas );
+	if ( packer.Textures.empty() )
+	{
+		FinalizeTracker( runtimeTracker, endian, buffer );
+		return;
+	}
 	if ( !packer.PackTextures() )
 		throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "TexturePacker::PackTextures failed for some unknown reason." );
 
 	if ( _Platform == TargetPlatform::Xbox360 )
 	{
-		try
+		if ( FAILED( g_Bundler->Process2DTexture( *packer.BaseImage, "D3DFMT_DXT5", false, 3 ) ) )
+			throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
+		EmbedXenonTexture( runtimeTracker, runtime->m_BaseTextureData, *g_Bundler );
+		if ( packer.NormalImage )
 		{
-			if ( packer.BaseImage )
-			{
-				g_Bundler->Process2DTexture( *packer.BaseImage, "D3DFMT_DXT5", false, 3 );
-				EmbedXenonTexture( runtimeTracker, runtime->m_BaseTextureData, *g_Bundler );
-			}
-			nvImage<rgba_t> *normalImage = packer.NormalImage;
-			if ( normalImage )
-			{
-				nvImage<rgba_t> *image = normalImage;
-				g_Bundler->Process2DTexture( *image, "D3DFMT_DXT1", false, 3 );
-				EmbedXenonTexture( runtimeTracker, runtime->m_NormalTextureData, *g_Bundler );
-			}
-		}
-		catch ( const char *error )
-		{
-			String ^errorString = Marshal::PtrToStringAnsi( IntPtr( (void *)error ) );
-			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Xenon error: " + errorString );
+			if ( FAILED( g_Bundler->Process2DTexture( *packer.NormalImage, "D3DFMT_DXT1", false, 3 ) ) )
+				throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
+			EmbedXenonTexture( runtimeTracker, runtime->m_NormalTextureData, *g_Bundler );
 		}
 	}
 	else if ( _Platform == TargetPlatform::PlayStation3 )
@@ -573,20 +575,28 @@ void Plugin::HandleTerrainTextureAtlas( gcroot<InstanceDeclaration ^> declaratio
 AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 {
 	AssetBuffer ^buffer = gcnew AssetBuffer();
-	switch ( declaration->Handle->TypeId )
+	try
 	{
-	case SageBinaryData::Texture::TypeId:
-		HandleTextureType( declaration, buffer );
-		break;
-	case SageBinaryData::OnDemandTexture::TypeId:
-		HandleOnDemandTextureType( declaration, buffer );
-		break;
-	case SageBinaryData::TerrainTextureAtlas::TypeId:
-		HandleTerrainTextureAtlas( declaration, buffer );
-		break;
-	default:
-		Console::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
-		return nullptr;
+		switch ( declaration->Handle->TypeId )
+		{
+		case SageBinaryData::Texture::TypeId:
+			HandleTextureType( declaration, buffer );
+			break;
+		case SageBinaryData::OnDemandTexture::TypeId:
+			HandleOnDemandTextureType( declaration, buffer );
+			break;
+		case SageBinaryData::TerrainTextureAtlas::TypeId:
+			HandleTerrainTextureAtlas( declaration, buffer );
+			break;
+		default:
+			Console::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
+			return nullptr;
+		}
+	}
+	catch ( const char *error )
+	{
+		String ^errorString = Marshal::PtrToStringAnsi( IntPtr( (void *)error ) );
+		throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Xenon error: " + errorString );
 	}
 	return buffer;
 }

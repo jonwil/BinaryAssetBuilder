@@ -93,7 +93,15 @@ void TexturePacker::AddTexture( const char *basePath, const char *normalPath, un
 			OneAlphaChannel( texture->NormalImage );
 			HasNormalMaps = true;
 		}
+		else
+		{
+			Core::Tracer::GetTracer( "TextureCompiler", "Provides Texture Processing" )->TraceWarning( "The terrain normal texture {0} does not exist. The tile will have no normal map.", normalFile );
+		}
 		Textures.push_back( texture );
+	}
+	else
+	{
+		Core::Tracer::GetTracer( "TextureCompiler", "Provides Texture Processing" )->TraceWarning( "The terrain texture {0} does not exist. The atlas will not have this tile.", baseFile );
 	}
 }
 
@@ -160,16 +168,14 @@ void TexturePacker::CopyTexture( nvImage<rgba_t> *dstImage, nvImage<rgba_t> *src
 {
 	int startX = offsetX - 16;
 	int startY = offsetY - 16;
-	int srcWidth = srcImage->width();
-	int srcHeight = srcImage->height();
-	int width = srcWidth + 32;
-	int height = srcHeight + 32;
-	for ( int x = 0; x < width; x++ )
+	// Every tile fills 256x256 pixels, also with a normal map of another size.
+	const int tileSize = 256;
+	for ( int x = 0; x < tileSize + 32; x++ )
 	{
-		for ( int y = 0; y < height; y++ )
+		for ( int y = 0; y < tileSize + 32; y++ )
 		{
 			rgba_t &dst = dstImage->pixelsXY_ref( x + startX, y + startY );
-			rgba_t &src = GetPixel( srcImage, (double)( x - 16 ) / srcWidth, (double)( y - 16 ) / srcHeight );
+			rgba_t &src = GetPixel( srcImage, (double)( x - 16 ) / tileSize, (double)( y - 16 ) / tileSize );
 			dst = src;
 		}
 	}

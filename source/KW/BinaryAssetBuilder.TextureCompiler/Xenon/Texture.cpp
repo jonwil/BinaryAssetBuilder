@@ -93,8 +93,8 @@ HRESULT CTexture2D::SetupTexture()
 	{
 		while ( m_dwWidth > 256 || m_dwHeight > 256 )
 		{
-			m_dwWidth >>= 1;
-			m_dwHeight >>= 1;
+			m_dwWidth = max( m_dwWidth >> 1, 1 );
+			m_dwHeight = max( m_dwHeight >> 1, 1 );
 		}
 	}
 

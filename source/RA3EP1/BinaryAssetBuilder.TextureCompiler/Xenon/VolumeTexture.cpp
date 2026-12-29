@@ -54,8 +54,6 @@ HRESULT CVolumeTexture::LoadTexture( nvImage<rgba_t> &image, const CHAR *strForm
 	m_dwHeight = image.height();
 	m_dwDepth = image.width() / m_dwHeight;
 
-	m_pImage = new CImage();
-
 	hr = LoadImage( image, &m_pImage );
 	if ( FAILED( hr ) )
 	{
@@ -150,6 +148,26 @@ HRESULT CVolumeTexture::SaveHeaderInfo( DWORD *pdwHeaderSize )
 	return S_OK;
 }
 
+// Averages a volume, stored as slices side by side, down to the next mip level.
+static void ShrinkVolume( D3DXCOLOR *pBits, UINT w, UINT h, UINT d )
+{
+	UINT w2 = max( w / 2, 1 ), h2 = max( h / 2, 1 ), d2 = max( d / 2, 1 );
+	for ( UINT y = 0; y < h2; y++ )
+		for ( UINT z = 0; z < d2; z++ )
+			for ( UINT x = 0; x < w2; x++ )
+			{
+				D3DXCOLOR sum( 0, 0, 0, 0 );
+				for ( UINT i = 0; i < 8; i++ )
+				{
+					UINT sx = min( 2 * x + ( i & 1 ), w - 1 );
+					UINT sy = min( 2 * y + ( i >> 1 & 1 ), h - 1 );
+					UINT sz = min( 2 * z + ( i >> 2 ), d - 1 );
+					sum += pBits[ ( sy * d + sz ) * w + sx ];
+				}
+				pBits[ ( y * d2 + z ) * w2 + x ] = sum * 0.125f;
+			}
+}
+
 HRESULT CVolumeTexture::SaveImage( DWORD *pdwDataSize, DWORD dwLevels, DWORD dwArraySize, CImage **pImages )
 {
 	UINT dwBaseSize;
@@ -208,10 +226,11 @@ HRESULT CVolumeTexture::SaveImage( DWORD *pdwDataSize, DWORD dwLevels, DWORD dwA
 		if ( dwLevel > 0 && dwMipSize > 0 )
 			dwMipLevelOffset += dwBaseSize;
 
-		pImages[0]->Resize( MipLevelDesc.Width * MipLevelDesc.Depth, MipLevelDesc.Height, IMG_FILTER_BOX, 0 );
+		if ( dwLevel > 0 )
+			ShrinkVolume( (D3DXCOLOR *)pImages[0]->m_pData, max( m_dwWidth >> ( dwLevel - 1 ), 1 ), max( m_dwHeight >> ( dwLevel - 1 ), 1 ), max( m_dwDepth >> ( dwLevel - 1 ), 1 ) );
 		VOID *pSrcBits = pImages[0]->m_pData;
-		DWORD dwSrcRowPitch = sizeof( D3DXCOLOR ) * MipLevelDesc.Width;
-		DWORD dwSrcSlicePitch = dwSrcRowPitch * MipLevelDesc.Height;
+		DWORD dwSrcSlicePitch = sizeof( D3DXCOLOR ) * MipLevelDesc.Width;
+		DWORD dwSrcRowPitch = dwSrcSlicePitch * MipLevelDesc.Depth;
 
 		if ( bTiled )
 		{
@@ -219,7 +238,7 @@ HRESULT CVolumeTexture::SaveImage( DWORD *pdwDataSize, DWORD dwLevels, DWORD dwA
 			              MipLevelDesc.RowPitch, MipLevelDesc.SlicePitch, MipLevelDesc.Width, MipLevelDesc.Height, MipLevelDesc.Depth, DstFormat, NULL,
 			              pSrcBits, dwSrcRowPitch, dwSrcSlicePitch, SrcFormat, NULL,
 			              dwCopyFlags, fAlphaThreshold );
-			XGTileVolumeTextureLevel( MipLevelDesc.Width, MipLevelDesc.Height, MipLevelDesc.Depth, dwLevel,
+			XGTileVolumeTextureLevel( BaseDesc.Width, BaseDesc.Height, BaseDesc.Depth, dwLevel,
 			                          XGGetGpuFormat( DstFormat ), dwTileFlags,
 			                          pMemory + dwMipLevelOffset, NULL, pTempBits, MipLevelDesc.RowPitch, MipLevelDesc.SlicePitch, NULL );
 		}

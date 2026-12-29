@@ -185,13 +185,46 @@ namespace BinaryAssetBuilder.Core
 			}
 			string assetPath = Path.Combine(_CacheDirectory, _AssetFileName);
 			string customDataPath = Path.Combine(_CacheDirectory, _CustomDataFileName);
-			if (File.Exists(assetPath) && (!_Instance.HasCustomData || File.Exists(customDataPath)))
+			if (File.Exists(assetPath) && (!_Instance.HasCustomData || File.Exists(customDataPath)) && ValidateCachedAsset(assetPath))
 			{
 				_CacheAvailability = Availability.Present;
 			}
 			else
 			{
 				_CacheAvailability = Availability.Missing;
+			}
+		}
+
+		// Deletes a damaged file from the cache so that the asset is compiled and cached again.
+		private bool ValidateCachedAsset(string assetPath)
+		{
+			try
+			{
+				using (FileStream input = File.OpenRead(assetPath))
+				{
+					if (input.Length >= AssetHeaderSize)
+					{
+						AssetHeader header = new AssetHeader();
+						header.LoadFromStream(input, Settings.Current.BigEndian);
+						if (header.IsValidFileLength(input.Length) && header.TypeId == _Instance.Handle.TypeId && header.InstanceId == _Instance.Handle.InstanceId &&
+							header.TypeHash == _Instance.Handle.TypeHash && header.InstanceHash == _Instance.Handle.InstanceHash)
+						{
+							return true;
+						}
+					}
+				}
+				_Tracer.TraceWarning("Cached asset file '{0}' is damaged. Compiling it again.", assetPath);
+				File.Delete(assetPath);
+				return false;
+			}
+			catch (IOException)
+			{
+				// Another build is using the file. Copying it is tried several times.
+				return true;
+			}
+			catch (UnauthorizedAccessException)
+			{
+				return false;
 			}
 		}
 
@@ -203,7 +236,8 @@ namespace BinaryAssetBuilder.Core
 			}
 			string assetPath = Path.Combine(_AssetOutputDirectory, _AssetFileName);
 			string customDataPath = Path.Combine(_CustomDataOutputDirectory, _CustomDataFileName);
-			if (File.Exists(assetPath) && (File.Exists(customDataPath) || !_Instance.HasCustomData))
+			FileInfo asset = new FileInfo(assetPath);
+			if (asset.Exists && asset.Length >= AssetHeaderSize && (File.Exists(customDataPath) || !_Instance.HasCustomData))
 			{
 				_OutputAvailability = Availability.Present;
 			}
@@ -317,6 +351,8 @@ namespace BinaryAssetBuilder.Core
 			return result;
 		}
 
+		private const int AssetHeaderSize = 32;
+
 		private void UpdateAssetHeader(bool forceUpdate)
 		{
 			if (_AssetHeader != null && !forceUpdate)
@@ -346,8 +382,11 @@ namespace BinaryAssetBuilder.Core
 				using (FileStream outputStream = File.OpenRead(outputPath))
 				{
 					_AssetHeader = new AssetHeader();
-					_AssetHeader.LoadFromStream(outputStream, Settings.Current.BigEndian);
 					fileLength = outputStream.Length;
+					if (fileLength >= AssetHeaderSize)
+					{
+						_AssetHeader.LoadFromStream(outputStream, Settings.Current.BigEndian);
+					}
 				}
 				if (!_AssetHeader.IsValidFileLength(fileLength))
 				{
@@ -361,8 +400,11 @@ namespace BinaryAssetBuilder.Core
 						using (FileStream cacheStream = File.OpenRead(cachePath))
 						{
 							_AssetHeader = new AssetHeader();
-							_AssetHeader.LoadFromStream(cacheStream, Settings.Current.BigEndian);
 							fileLength = cacheStream.Length;
+							if (fileLength >= AssetHeaderSize)
+							{
+								_AssetHeader.LoadFromStream(cacheStream, Settings.Current.BigEndian);
+							}
 						}
 						if (!_AssetHeader.IsValidFileLength(fileLength))
 						{
@@ -395,7 +437,13 @@ namespace BinaryAssetBuilder.Core
 			{
 				return;
 			}
-			if (oldInstance.InstanceFileSize == 0 && oldInstance.RelocationFileSize == 0 && oldInstance.ImportsFileSize == 0)
+			bool suspicious = oldInstance.InstanceFileSize == 0 && oldInstance.RelocationFileSize == 0 && oldInstance.ImportsFileSize == 0;
+			if (location == AssetLocation.Output)
+			{
+				long expectedLength = (long)AssetHeaderSize + oldInstance.InstanceFileSize + oldInstance.RelocationFileSize + oldInstance.ImportsFileSize;
+				suspicious |= new FileInfo(Path.Combine(_AssetOutputDirectory, _AssetFileName)).Length != expectedLength;
+			}
+			if (suspicious)
 			{
 				_Tracer.TraceWarning("Suspicious file sizes for {0}. Reloading info from disk.", _Instance);
 				UpdateAssetHeader(true);
@@ -493,6 +541,7 @@ namespace BinaryAssetBuilder.Core
 				{
 					Directory.CreateDirectory(_AssetOutputDirectory);
 				}
+				File.Delete(assetPath);
 				lock (_CopyBuffer)
 				{
 					using (FileStream input = File.OpenRead(sourceAssetPath))
@@ -503,7 +552,7 @@ namespace BinaryAssetBuilder.Core
 							while (remaining > 0)
 							{
 								int bytesRead = input.Read(_CopyBuffer, 0, _CopyBuffer.Length);
-								if (bytesRead < 16)
+								if (bytesRead == 0 || (_AssetHeader == null && bytesRead < AssetHeaderSize))
 								{
 									throw new Exception();
 								}
@@ -511,7 +560,7 @@ namespace BinaryAssetBuilder.Core
 								{
 									_AssetHeader = new AssetHeader();
 									_AssetHeader.LoadFromBuffer(_CopyBuffer, Settings.Current.BigEndian);
-									if (_AssetHeader.InstanceId != Instance.Handle.InstanceId || _AssetHeader.TypeId != Instance.Handle.TypeId || _AssetHeader.InstanceHash != Instance.Handle.InstanceHash || _AssetHeader.TypeHash != Instance.Handle.TypeHash)
+									if (_AssetHeader.InstanceId != Instance.Handle.InstanceId || _AssetHeader.TypeId != Instance.Handle.TypeId || _AssetHeader.InstanceHash != Instance.Handle.InstanceHash || _AssetHeader.TypeHash != Instance.Handle.TypeHash || !_AssetHeader.IsValidFileLength(input.Length))
 									{
 										throw new Exception();
 									}
@@ -521,11 +570,6 @@ namespace BinaryAssetBuilder.Core
 							}
 							output.Flush();
 						}
-						if (File.Exists(assetPath))
-						{
-							File.Delete(assetPath);
-						}
-						File.Move(tempPath, assetPath);
 					}
 				}
 				if (Instance.HasCustomData)
@@ -536,6 +580,8 @@ namespace BinaryAssetBuilder.Core
 					}
 					File.Copy(sourceCustomDataPath, customDataPath, true);
 				}
+				// The asset gets its name last, so that it never stands beside half of its custom data.
+				File.Move(tempPath, assetPath);
 			}
 			catch (Exception)
 			{
@@ -683,6 +729,25 @@ namespace BinaryAssetBuilder.Core
 			}
 		}
 
+		// The file gets its name in the cache only once it is complete.
+		private static void CopyFileToCache(string sourcePath, string cachePath)
+		{
+			string tempPath = string.Format("{0}.{1}.tmp", cachePath, System.Diagnostics.Process.GetCurrentProcess().Id);
+			File.Copy(sourcePath, tempPath, true);
+			try
+			{
+				File.Move(tempPath, cachePath);
+			}
+			catch (IOException)
+			{
+				File.Delete(tempPath);
+				if (!File.Exists(cachePath))
+				{
+					throw;
+				}
+			}
+		}
+
 		private void CopyToCache()
 		{
 			if (string.IsNullOrEmpty(_CacheDirectory))
@@ -705,7 +770,7 @@ namespace BinaryAssetBuilder.Core
 				FileInfo file = new FileInfo(cachePath);
 				if (!file.Exists)
 				{
-					File.Copy(Path.Combine(_AssetOutputDirectory, _AssetFileName), cachePath);
+					CopyFileToCache(Path.Combine(_AssetOutputDirectory, _AssetFileName), cachePath);
 				}
 				else
 				{
@@ -719,7 +784,7 @@ namespace BinaryAssetBuilder.Core
 				file = new FileInfo(cachePath);
 				if (!file.Exists)
 				{
-					File.Copy(Path.Combine(_CustomDataOutputDirectory, _CustomDataFileName), cachePath);
+					CopyFileToCache(Path.Combine(_CustomDataOutputDirectory, _CustomDataFileName), cachePath);
 				}
 				else
 				{

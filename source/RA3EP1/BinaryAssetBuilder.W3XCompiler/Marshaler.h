@@ -118,10 +118,15 @@ void Marshal( const char *text, Relo::AssetId &string, Relo::Tracker &tracker )
 	Marshal( text, (Relo::String<char> &)string, tracker );
 }
 
+inline bool IsHexadecimal( const char *text )
+{
+	return text[0] == '0' && ( text[1] == 'x' || text[1] == 'X' );
+}
+
 template <class S>
 void Marshal( const char *text, unsigned int &object, S &state )
 {
-	object = strtoul( text, NULL, 0 );
+	object = strtoul( text, NULL, IsHexadecimal( text ) ? 16 : 10 );
 }
 
 template <class T, class S>

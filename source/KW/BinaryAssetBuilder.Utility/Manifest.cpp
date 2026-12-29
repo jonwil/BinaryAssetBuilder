@@ -317,7 +317,10 @@ void Manifest::LoadStringHashes( String ^basePath )
 		{
 			if ( reader->Name != "StringAndHash" )
 				continue;
-			m_StringHashes->Add( Convert::ToUInt32( reader->GetAttribute( "Hash" ) ), reader->GetAttribute( "Text" ) );
+			unsigned int hash = Convert::ToUInt32( reader->GetAttribute( "Hash" ) );
+			String ^text = reader->GetAttribute( "Text" );
+			if ( !m_StringHashes->ContainsKey( hash ) )
+				m_StringHashes->Add( hash, text );
 		}
 	}
 	catch ( XmlException ^ )

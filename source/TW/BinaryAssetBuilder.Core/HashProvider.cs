@@ -48,7 +48,8 @@ namespace BinaryAssetBuilder.Core
 				XmlWriterSettings settings = new XmlWriterSettings();
 				settings.CloseOutput = true;
 				settings.Indent = true;
-				XmlWriter writer = XmlWriter.Create(outputFileName, settings);
+				string temporaryFile = outputFileName + ".tmp";
+				XmlWriter writer = XmlWriter.Create(temporaryFile, settings);
 				writer.WriteStartElement("AssetDeclaration", "uri:ea.com:eala:asset");
 				writer.WriteStartElement("StringHashTable");
 				writer.WriteAttributeString("id", "TheStringTable");
@@ -63,6 +64,8 @@ namespace BinaryAssetBuilder.Core
 				writer.WriteEndElement();
 				writer.Flush();
 				writer.Close();
+				File.Delete(outputFileName);
+				File.Move(temporaryFile, outputFileName);
 			}
 		}
 

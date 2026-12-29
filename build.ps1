@@ -204,7 +204,12 @@ if ($PackageRelease) {
     New-Item -ItemType Directory -Force -Path $Release | Out-Null
     foreach ($name in @('TW', 'KW', 'RA3', 'RA3EP1', 'TT') | Where-Object { $Sdk -in 'all', $_ }) {
         $zip = Join-Path $Release "BinaryAssetBuilder-$name.zip"
-        $files = Get-ChildItem -LiteralPath (Join-Path $Target $name) -File | Where-Object { $_.Extension -in '.exe', '.dll', '.config', '.txt' }
+        # Only what the build makes or supplies: the folder can hold logs and other files as well.
+        $products = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'third_party\managed') -File | ForEach-Object { $_.Name })
+        foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot "source\$name") -Directory) {
+            $products += "$($folder.Name).dll", "$($folder.Name).exe", "$($folder.Name).exe.config"
+        }
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $Target $name) -File | Where-Object { $_.Name -in $products })
         Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip -CompressionLevel Optimal -Force
         Write-Host "$zip"
         Write-Host "  $($files.Count) files, SHA-256 $((Get-FileHash -LiteralPath $zip).Hash.ToLower())"
