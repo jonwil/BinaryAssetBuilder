@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Packs a folder into a .big file.</Description>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(DotNetVersion)</TargetFramework>
+    <RollForward>Major</RollForward>
+    <CopyToGames>Tools\</CopyToGames>
+    <CopyOnlyItself>true</CopyOnlyItself>
+  </PropertyGroup>
+
+</Project>

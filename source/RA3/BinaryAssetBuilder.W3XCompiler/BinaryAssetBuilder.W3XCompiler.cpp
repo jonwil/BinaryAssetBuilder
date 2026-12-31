@@ -24,11 +24,6 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	m_Platform = platform;
 }
 
-void Plugin::ReInitialize( Object ^configSection, TargetPlatform platform )
-{
-	Initialize( configSection, platform );
-}
-
 void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &helper, AssetBuffer ^buffer )
 {
 	Relo::Chunk chunk;
@@ -64,21 +59,24 @@ static void CheckFrames( unsigned int first, unsigned int count, unsigned int nu
 
 AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 {
-	AssetBuffer ^buffer;
-	SageBinaryData::W3DAnimation *animation;
-	Relo::Tracker tracker( &animation );
+	AssetBuffer ^buffer = gcnew AssetBuffer();
+	AnimationCompletion ^completion = gcnew AnimationCompletion( this, declaration, buffer );
+	completion->Read();
+	buffer->Completion = completion;
+	return buffer;
+}
+
+void Plugin::CompressAnimation( SageBinaryData::W3DAnimation &animation, bool hasHierarchy, InstanceDeclaration ^declaration, AssetBuffer ^buffer )
+{
 	bool isBigEndian = m_Platform == TargetPlatform::Win32 ? false : true;
 	SageBinaryData::W3DAnimationRuntime *runtime;
 	Relo::Tracker runtimeTracker( &runtime );
 	Endian::EndianHelper helper( isBigEndian );
 
-	Marshaler::NodeHolder holder( new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager ) );
-	Marshaler::Marshal( holder.GetNode(), *animation, tracker );
-
 	SageBinaryData::W3DAnimation::CompressionSettings settings;
-	if ( animation->m_CompressionSettings )
+	if ( animation.m_CompressionSettings )
 	{
-		settings = *animation->m_CompressionSettings;
+		settings = *animation.m_CompressionSettings;
 	}
 	else
 	{
@@ -125,17 +123,16 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 		settings.m_ForceReductionRate = 1.0f;
 	}
 
-	// Without a hierarchy there is no reference to import.
-	if ( declaration->ReferencedInstances->Count > 0 )
-		CopyReference( runtime->m_Hierarchy, animation->m_Hierarchy, runtimeTracker );
-	runtime->m_NumFrames = helper.EndianToPlatform( animation->m_NumFrames );
-	runtime->m_FrameRate = helper.EndianToPlatform( animation->m_FrameRate );
-	runtimeTracker.Push( &runtime->m_Channels.m_items, animation->m_Channels.m_count );
-	runtime->m_Channels.m_count = helper.EndianToPlatform( animation->m_Channels.m_count );
+	if ( hasHierarchy )
+		CopyReference( runtime->m_Hierarchy, animation.m_Hierarchy, runtimeTracker );
+	runtime->m_NumFrames = helper.EndianToPlatform( animation.m_NumFrames );
+	runtime->m_FrameRate = helper.EndianToPlatform( animation.m_FrameRate );
+	runtimeTracker.Push( &runtime->m_Channels.m_items, animation.m_Channels.m_count );
+	runtime->m_Channels.m_count = helper.EndianToPlatform( animation.m_Channels.m_count );
 
-	for ( unsigned int i = 0; i < animation->m_Channels.Count(); i++ )
+	for ( unsigned int i = 0; i < animation.m_Channels.Count(); i++ )
 	{
-		SageBinaryData::AnimationChannelBase *channel = animation->m_Channels.m_items[i];
+		SageBinaryData::AnimationChannelBase *channel = animation.m_Channels.m_items[i];
 		eastl::vector<SrcFrame> frames;
 		switch ( channel->m_typeId )
 		{
@@ -158,12 +155,12 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 					throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error: unknown animation channel usage {0}", (int)channel->m_Type );
 				}
 				frame.m_BinaryMove = false;
-				frames.resize( animation->m_NumFrames, frame );
-				for ( unsigned int f = 0; f < animation->m_NumFrames; f++ )
+				frames.resize( animation.m_NumFrames, frame );
+				for ( unsigned int f = 0; f < animation.m_NumFrames; f++ )
 				{
 					frames[f].m_Frame = f;
 				}
-				CheckFrames( channel->m_FirstFrame, scalar->m_Frame.Count(), animation->m_NumFrames );
+				CheckFrames( channel->m_FirstFrame, scalar->m_Frame.Count(), animation.m_NumFrames );
 				for ( unsigned int k = 0; k < scalar->m_Frame.Count(); k++ )
 				{
 					SageBinaryData::AnimationChannelScalar::Frame *src = &scalar->m_Frame.m_items[k];
@@ -182,12 +179,12 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 				frame.m_Values.push_back( 0.0f );
 				frame.m_Values.push_back( 1.0f );
 				frame.m_BinaryMove = false;
-				frames.resize( animation->m_NumFrames, frame );
-				for ( unsigned int f = 0; f < animation->m_NumFrames; f++ )
+				frames.resize( animation.m_NumFrames, frame );
+				for ( unsigned int f = 0; f < animation.m_NumFrames; f++ )
 				{
 					frames[f].m_Frame = f;
 				}
-				CheckFrames( channel->m_FirstFrame, quaternion->m_Frame.Count(), animation->m_NumFrames );
+				CheckFrames( channel->m_FirstFrame, quaternion->m_Frame.Count(), animation.m_NumFrames );
 				for ( unsigned int k = 0; k < quaternion->m_Frame.Count(); k++ )
 				{
 					SageBinaryData::AnimationChannelQuaternion::Frame *src = &quaternion->m_Frame.m_items[k];
@@ -207,11 +204,11 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 		CompressedAdaptiveDelta *adaptiveDelta = NULL;
 		if ( settings.m_AllowAdaptiveDelta )
 			adaptiveDelta = CompressedAdaptiveDelta::Compress( *channel, frames, settings );
-		if ( animation->m_NumFrames > 0x8000 )
+		if ( animation.m_NumFrames > 0x8000 )
 		{
 			// A time code has 15 bits for the frame.
 			if ( !adaptiveDelta )
-				throw gcnew BinaryAssetBuilderException( ErrorCode::XmlFormattingError, "Animation {0} has {1} frames. Above 32768 every channel needs adaptive delta compression, which cannot hold binary movements.", declaration, animation->m_NumFrames );
+				throw gcnew BinaryAssetBuilderException( ErrorCode::XmlFormattingError, "Animation {0} has {1} frames. Above 32768 every channel needs adaptive delta compression, which cannot hold binary movements.", declaration, animation.m_NumFrames );
 		}
 		else if ( !adaptiveDelta || settings.m_AllowTimeCoded )
 			timecoded = CompressedTimecoded::Compress( *channel, frames, settings );
@@ -223,10 +220,7 @@ AssetBuffer ^Plugin::HandleAnimation( InstanceDeclaration ^declaration )
 		delete adaptiveDelta;
 	}
 	runtimeTracker.Pop();
-
-	buffer = gcnew AssetBuffer();
 	FinalizeTracker( runtimeTracker, helper, buffer );
-	return buffer;
 }
 
 AssetBuffer ^Plugin::HandleMesh( InstanceDeclaration ^declaration )
@@ -263,7 +257,7 @@ AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 	case SageBinaryData::W3DAnimation::TypeId:
 		return HandleAnimation( declaration );
 	}
-	Console::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
+	Tracer::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
 	return nullptr;
 }
 

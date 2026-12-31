@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- The Windows headers of the Xbox 360 SDK that the game's tools were made with. -->
+  <PropertyGroup>
+    <XdkFolder Condition="'$(Game)' == 'TW' Or '$(Game)' == 'KW'">$(RepositoryRoot)third_party\xdk\4929\</XdkFolder>
+    <XdkFolder Condition="'$(XdkFolder)' == ''">$(RepositoryRoot)third_party\xdk\7645\</XdkFolder>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(XdkFolder)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+</Project>

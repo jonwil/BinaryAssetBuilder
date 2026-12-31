@@ -1,0 +1,37 @@
+<Project>
+
+  <!-- Settings that all projects share. A project's own folder is told apart from its output:
+       build\  what the compilers leave behind
+       out\    one folder for each game, to be copied over that game's Mod SDK -->
+  <PropertyGroup>
+    <RepositoryRoot>$(MSBuildThisFileDirectory)</RepositoryRoot>
+    <DotNetVersion>net9.0</DotNetVersion>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <OutputRoot>$(RepositoryRoot)out\</OutputRoot>
+    <OutputRoot Condition="'$(Configuration)' == 'Debug'">$(RepositoryRoot)out\Debug\</OutputRoot>
+    <SharedOutput>$(RepositoryRoot)build\$(Configuration)\bin\</SharedOutput>
+    <BaseIntermediateOutputPath>$(RepositoryRoot)build\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <!-- Without lists of dependencies the program finds every library that lies beside it, the plugins as well. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Copyright>Copyright (c) Electronic Arts, Los Angeles</Copyright>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <TargetFramework>$(DotNetVersion)-windows</TargetFramework>
+    <Platforms>x86</Platforms>
+    <PlatformTarget>x86</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultItems>true</EnableDefaultItems>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <OutputPath>$(SharedOutput)$(MSBuildProjectName)\</OutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)\</IntermediateOutputPath>
+    <DebugType>portable</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

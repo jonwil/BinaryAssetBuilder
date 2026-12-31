@@ -28,11 +28,11 @@ public:
 	eastl::vector<Texture *> Textures;
 
 	TexturePacker();
-	TexturePacker( SageBinaryData::TerrainTextureAtlas *atlas );
+	TexturePacker( SageBinaryData::TerrainTextureAtlas *atlas, System::Xml::XmlNode ^node );
 	~TexturePacker();
 
 	void Reset();
-	void AddTexture( const char *basePath, const char *normalPath, unsigned int Id );
+	void AddTexture( System::String ^baseFile, System::String ^normalFile, unsigned int Id );
 	bool PackTextures();
 
 private:

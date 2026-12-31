@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- The files of the plugin, the same for each game it is built for. -->
+  <PropertyGroup Label="Globals">
+    <ItemsProjectGuid>{E728A31C-3631-5A40-B22C-75C8C85D381C}</ItemsProjectGuid>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)AssemblyInfo.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)BinaryAssetBuilder.TextureCompiler.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)EASTL_New.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)ManagedXml.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)MemoryTracker.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\BaseTexture.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\CD3DXBlt.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\LoadImage.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\Texture.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\VolumeTexture.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)Xenon\XenonBundler.cpp" />
+  </ItemGroup>
+  <!-- Included by BinaryAssetBuilder.TextureCompiler.cpp. -->
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)Marshaler.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Texture\SageBinaryData.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Texture\SageBinaryDataEnums.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Texture\SageBinaryDataMarshal.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)TexturePacker.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)TextureUtils.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\BaseTexture.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\CD3DXBlt.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Endian.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)FastHash.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\LoadImage.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Marshaler.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)MarshalerInterfaces.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)MemoryTracker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Plugin.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Texture\SageBinaryData.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)SageBinaryDataSupport.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\SimpleBuffer.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Stdafx.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\Texture.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)TexturePacker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)TextureUtils.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Tracker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\VolumeTexture.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Xenon\XenonBundler.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)XmlNode.h" />
+  </ItemGroup>
+</Project>

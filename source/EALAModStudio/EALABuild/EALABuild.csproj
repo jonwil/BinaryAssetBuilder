@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>What EALAModStudio's build scripts use to describe and run a build.</Description>
+    <RootNamespace>EALABuild</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <!-- The build script lies beside the studio, which compiles it when it was changed. As it is here, it is part of this library. -->
+  <ItemGroup>
+    <Compile Include="..\..\FileReplacer.cs" />
+    <None Include="defaultscript.cs" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="defaultscript.cs" LogicalName="defaultscript.cs" />
+  </ItemGroup>
+
+</Project>

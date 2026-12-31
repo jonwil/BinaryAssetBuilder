@@ -141,6 +141,7 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 	if ( !count )
 		return;
 	const char *token = &buffer[0];
+	Relo::Tracker nullTracker;
 	for ( unsigned int i = 0; i < count; i++ )
 	{
 		unsigned int length = strlen( token ) + 1;
@@ -167,7 +168,7 @@ void Marshal( const char *text, BitFlags<N, E> &target, Relo::Tracker &tracker )
 			continue;
 		}
 		E value = (E)-1;
-		Marshal( token, value, Relo::Tracker::NullTracker() );
+		Marshal( token, value, nullTracker );
 		if ( value != (E)-1 && (unsigned int)value < N )
 		{
 			if ( set )

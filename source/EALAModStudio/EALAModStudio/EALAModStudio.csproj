@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Builds mods and maps for Tiberium Wars, Kane's Wrath, Red Alert 3, Uprising and Tiberian Twilight.</Description>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- A console program, so that build scripts can wait for it. The manifest keeps it from opening a console of its own. -->
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>EALAModStudio.ico</ApplicationIcon>
+    <RollForward>Major</RollForward>
+    <CopyToGames>.\</CopyToGames>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\LogTextBox.cs" />
+    <ProjectReference Include="..\EALABuild\EALABuild.csproj" />
+    <!-- The C# compiler, for the build script -->
+    <Reference Include="$(RepositoryRoot)third_party\roslyn\Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(RepositoryRoot)third_party\roslyn\Microsoft.CodeAnalysis.CSharp.dll" />
+  </ItemGroup>
+
+</Project>

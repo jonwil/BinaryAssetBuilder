@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{B1770002-2880-5012-B0C8-2BDE24874639}</ProjectGuid>
+    <RootNamespace>rwaudiocore</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\props\Cpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\..\..\props\Cpp.settings.props" />
+  <Import Project="..\..\..\..\props\External.props" />
+  <Import Project="..\..\..\..\props\XdkHeaders.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>include;..\rwstdc\include;..\EAThread\include;..\coreallocator\include;source\lame396;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ExceptionHandling>false</ExceptionHandling>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <TreatWChar_tAsBuiltInType>false</TreatWChar_tAsBuiltInType>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="source\lame396\bitstream.cpp" />
+    <ClCompile Include="source\lame396\fft.cpp" />
+    <ClCompile Include="source\lame396\gain_analysis.cpp" />
+    <ClCompile Include="source\lame396\id3tag.cpp" />
+    <ClCompile Include="source\lame396\lame.cpp" />
+    <ClCompile Include="source\lame396\lameencoder.cpp" />
+    <ClCompile Include="source\lame396\lameversion.cpp" />
+    <ClCompile Include="source\mp3toea.cpp" />
+    <ClCompile Include="source\lame396\newmdct.cpp" />
+    <ClCompile Include="source\lame396\presets.cpp" />
+    <ClCompile Include="source\lame396\psymodel.cpp" />
+    <ClCompile Include="source\lame396\quantize.cpp" />
+    <ClCompile Include="source\lame396\quantize_pvt.cpp" />
+    <ClCompile Include="source\lame396\reservoir.cpp" />
+    <ClCompile Include="source\lame396\set_get.cpp" />
+    <ClCompile Include="source\lame396\tables.cpp" />
+    <ClCompile Include="source\lame396\takehiro.cpp" />
+    <ClCompile Include="source\lame396\util.cpp" />
+    <ClCompile Include="source\lame396\vbrquantize.cpp" />
+    <ClCompile Include="source\lame396\VbrTag.cpp" />
+    <ClCompile Include="source\encealayer32.cpp" />
+    <ClCompile Include="source\encealayer3blockbuilder.cpp" />
+    <ClCompile Include="source\layer3shared.cpp" />
+    <ClCompile Include="source\version.cpp" />
+    <ClCompile Include="source\collection.cpp" />
+    <ClCompile Include="source\system.cpp" />
+    <ClCompile Include="source\timermanager.cpp" />
+    <ClCompile Include="source\registeralldecoders.cpp" />
+    <ClCompile Include="source\registerallencoders.cpp" />
+    <ClCompile Include="source\stackallocator.cpp" />
+    <ClCompile Include="source\encoderregistry.cpp" />
+    <ClCompile Include="source\decoderregistry.cpp" />
+    <ClCompile Include="source\pluginregistry.cpp" />
+    <ClCompile Include="source\voice.cpp" />
+    <ClCompile Include="source\decoders\decpcm16big.cpp" />
+    <ClCompile Include="source\decoders\decpcm16bigprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcmfloatnative.cpp" />
+    <ClCompile Include="source\decoders\decpcmfloatnativeprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcm16little.cpp" />
+    <ClCompile Include="source\decoders\decpcm16littleprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcm24big.cpp" />
+    <ClCompile Include="source\decoders\decpcm24bigprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcm24little.cpp" />
+    <ClCompile Include="source\decoders\decpcm24littleprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcm8signed.cpp" />
+    <ClCompile Include="source\decoders\decpcm8signedprocess.cpp" />
+    <ClCompile Include="source\decoders\decpcm8unsigned.cpp" />
+    <ClCompile Include="source\decoders\decpcm8unsignedprocess.cpp" />
+    <ClCompile Include="source\decoders\decxas.cpp" />
+    <ClCompile Include="source\decoders\decxas1.cpp" />
+    <ClCompile Include="source\encoders\encpcm16big.cpp" />
+    <ClCompile Include="source\encoders\encxas1.cpp" />
+    <ClCompile Include="source\samplebuffer.cpp" />
+    <ClCompile Include="source\decoders\decxas1process.cpp" />
+    <ClCompile Include="source\encoder.cpp" />
+    <ClCompile Include="source\encoderextended.cpp" />
+    <ClCompile Include="source\detectcpu.cpp" />
+    <ClCompile Include="source\decoderextended.cpp" />
+    <ClCompile Include="source\decoder.cpp" />
+    <ClCompile Include="source\decoders\declayer3.cpp" />
+    <ClCompile Include="source\decoders\declayer3process.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\decealayer3.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpegl3base.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpeg.cpp" />
+    <ClCompile Include="source\pc\scalesamples_pc.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpegprocess.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpegl3baseprocess.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpeghufftables.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\mpegpoly_c.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_ealayer3decf.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\ealayer3core.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_lbmpeg_ealayer3.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\ealayer3coreprocess.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_mpegl3base.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_lbmpeg.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_mpeghufftables.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_lbmpegpoly_mmx.cpp" />
+    <ClCompile Include="source\decoders\ealayer30\helper_lbmpegpoly_c.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\decealayer31.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\decealayer3process.cpp" />
+    <ClCompile Include="source\decoders\ealayer31\ealayer32block.cpp" />
+    <ClCompile Include="source\pack0.cpp" />
+    <ClCompile Include="source\encoders\enceaxma.cpp" />
+    <ClCompile Include="source\encoders\encgcadpcm.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="source\lame396\bitstream.h" />
+    <ClInclude Include="source\lame396\configMS.h" />
+    <ClInclude Include="source\lame396\encoder.h" />
+    <ClInclude Include="source\lame396\fft.h" />
+    <ClInclude Include="include\rw\audio\core\encealayer32.h" />
+    <ClInclude Include="include\rw\audio\core\encealayer3blockbuilder.h" />
+    <ClInclude Include="include\rw\audio\core\layer3shared.h" />
+    <ClInclude Include="include\rw\audio\core\gpllamecmn.h" />
+    <ClInclude Include="source\lame396\id3tag.h" />
+    <ClInclude Include="source\lame396\l3side.h" />
+    <ClInclude Include="source\lame396\lame-analysis.h" />
+    <ClInclude Include="source\lame396\lame.h" />
+    <ClInclude Include="source\lame396\lame_global_flags.h" />
+    <ClInclude Include="source\lame396\lameversion.h" />
+    <ClInclude Include="source\lame396\machine.h" />
+    <ClInclude Include="source\lame396\newmdct.h" />
+    <ClInclude Include="source\lame396\psymodel.h" />
+    <ClInclude Include="source\lame396\quantize.h" />
+    <ClInclude Include="source\lame396\quantize_pvt.h" />
+    <ClInclude Include="source\lame396\reservoir.h" />
+    <ClInclude Include="source\lame396\set_get.h" />
+    <ClInclude Include="source\lame396\tables.h" />
+    <ClInclude Include="source\lame396\util.h" />
+    <ClInclude Include="source\lame396\vbrquantize.h" />
+    <ClInclude Include="source\lame396\VbrTag.h" />
+    <ClInclude Include="include\endian.h" />
+    <ClInclude Include="include\rw\audio\core\collection.h" />
+    <ClInclude Include="include\rw\audio\core\cpucycleaverager.h" />
+    <ClInclude Include="include\rw\audio\core\decoder.h" />
+    <ClInclude Include="include\rw\audio\core\decoderextended.h" />
+    <ClInclude Include="include\rw\audio\core\decoderregistry.h" />
+    <ClInclude Include="include\rw\audio\core\detectcpu.h" />
+    <ClInclude Include="include\rw\audio\core\encoder.h" />
+    <ClInclude Include="include\rw\audio\core\encoderextended.h" />
+    <ClInclude Include="include\rw\audio\core\encoderregistry.h" />
+    <ClInclude Include="include\rw\audio\core\itask.h" />
+    <ClInclude Include="include\rw\audio\core\list.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm16big.h" />
+    <ClInclude Include="include\rw\audio\core\private\decpcmfloatnative.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm16little.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm24big.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm24little.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm8signed.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decpcm8unsigned.h" />
+    <ClInclude Include="include\rw\audio\core\encoders\encpcm16big.h" />
+    <ClInclude Include="include\rw\audio\core\plugin.h" />
+    <ClInclude Include="include\rw\audio\core\pluginregistry.h" />
+    <ClInclude Include="include\rw\audio\core\samplebuffer.h" />
+    <ClInclude Include="include\rw\audio\core\stackallocator.h" />
+    <ClInclude Include="include\rw\audio\core\system.h" />
+    <ClInclude Include="include\rw\audio\core\timermanager.h" />
+    <ClInclude Include="include\rw\audio\core\util.h" />
+    <ClInclude Include="include\rw\audio\core\voice.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decxas1.h" />
+    <ClInclude Include="include\rw\audio\core\encoders\encxas1.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decxas.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decealayer3.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\declayer3.h" />
+    <ClInclude Include="include\rw\audio\core\private\bitgetter.h" />
+    <ClInclude Include="include\rw\audio\core\private\coda_ealayer30.h" />
+    <ClInclude Include="include\rw\audio\core\private\helper_lbmpeg.h" />
+    <ClInclude Include="include\rw\audio\core\private\helper_mpegl3base.h" />
+    <ClInclude Include="include\rw\audio\core\private\helper_lbmpeg_ealayer3.h" />
+    <ClInclude Include="include\rw\audio\core\private\ealayer3core.h" />
+    <ClInclude Include="include\rw\audio\core\private\mpegcommon.h" />
+    <ClInclude Include="include\rw\audio\core\private\mpeg.h" />
+    <ClInclude Include="include\rw\audio\core\scalesamples.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decealayer31.h" />
+    <ClInclude Include="include\rw\audio\core\decoders\decealayer32.h" />
+    <ClInclude Include="source\decoders\ealayer31\ealayer32block.h" />
+    <ClInclude Include="include\rw\audio\core\ftoi.h" />
+    <ClInclude Include="include\rw\audio\core\pack0.h" />
+    <ClInclude Include="include\rw\audio\core\encoders\enceaxma.h" />
+    <ClInclude Include="include\rw\audio\core\encoders\encgcadpcm.h" />
+    <ClInclude Include="include\rw\audio\core\encoders\gcadpcmfileformat.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

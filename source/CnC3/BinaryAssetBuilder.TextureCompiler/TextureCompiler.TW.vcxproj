@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{BBDFE9DD-F63D-5CAC-ADD3-5A44FBD82B15}</ProjectGuid>
+    <RootNamespace>BinaryAssetBuilder.TextureCompiler</RootNamespace>
+    <Keyword>NetCoreCProj</Keyword>
+    <Game>TW</Game>
+    <SchemaModule>Texture</SchemaModule>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\..\props\Cpp.props" />
+  <Import Project="..\..\..\props\ManagedCpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\..\props\Cpp.settings.props" />
+  <Import Project="..\..\..\props\Plugin.props" />
+  <ImportGroup Label="Shared">
+    <Import Project="TextureCompiler.vcxitems" Label="Shared" />
+  </ImportGroup>
+  <Import Project="..\..\..\props\XdkTexture.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

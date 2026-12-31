@@ -1,6 +1,7 @@
 #pragma once
-#include "../../AnsiString.h"
 
+#include "../../AnsiString.h"
+#include "../../FileName.h"
 #include <float.h>
 
 using namespace System;
@@ -9,7 +10,9 @@ using namespace System::Runtime::InteropServices;
 using namespace BinaryAssetBuilder;
 using namespace BinaryAssetBuilder::Core;
 
-#pragma unmanaged
+#pragma managed( push, off )
+#pragma warning( push )
+#pragma warning( disable : 4996 ) // _controlfp is only a problem in managed code
 
 namespace AudioPhysicalRendererInternal
 {
@@ -43,7 +46,8 @@ private:
 
 }
 
-#pragma managed
+#pragma warning( pop )
+#pragma managed( pop )
 
 namespace BinaryAssetBuilder
 {
@@ -196,6 +200,63 @@ private:
 	unsigned int m_HashCode;
 	TargetPlatform m_Platform;
 
+	// A sound that has been read from the XML. Its file is compressed later, in another thread.
+	ref class AudioCompletion : public AssetCompletion
+	{
+	private:
+		Plugin ^m_Plugin;
+
+	public:
+		InstanceDeclaration ^m_Declaration;
+		AssetBuffer ^m_Buffer;
+		Relo::Tracker *m_Tracker;
+		String ^m_File;
+		SageBinaryData::AudioFile *m_AudioFile;
+		bool m_IsStreamed;
+		int *m_SampleRateSetting;
+		int m_Quality;
+		int m_Compression;
+#ifndef GAME_RA3EP1
+		// Set for an MP3 file, which is only copied.
+		SageBinaryData::AudioFileMP3Passthrough *m_Passthrough;
+#endif
+
+		AudioCompletion( Plugin ^plugin, InstanceDeclaration ^declaration, AssetBuffer ^buffer ) :
+			m_Plugin( plugin ),
+			m_Declaration( declaration ),
+			m_Buffer( buffer ),
+			m_File( declaration->XmlNode->Attributes["File"]->Value )
+		{
+			// The audio libraries are for one thread at a time.
+			Key = Plugin::typeid;
+			FileInfo ^file = gcnew FileInfo( m_File );
+			WorkingMemorySize = file->Exists ? file->Length * 4 : 0;
+		}
+
+		~AudioCompletion()
+		{
+			this->!AudioCompletion();
+		}
+
+		!AudioCompletion()
+		{
+			delete m_Tracker;
+			m_Tracker = NULL;
+		}
+
+		virtual void Run() override
+		{
+#ifndef GAME_RA3EP1
+			if ( m_Passthrough )
+			{
+				m_Plugin->CompleteAudioFileMP3Passthrough( this );
+				return;
+			}
+#endif
+			m_Plugin->CompleteAudioFile( this );
+		}
+	};
+
 public:
 	Plugin();
 
@@ -207,7 +268,6 @@ public:
 	!Plugin();
 
 	virtual void Initialize( Object ^configSection, TargetPlatform platform );
-	virtual void ReInitialize( Object ^configSection, TargetPlatform platform );
 
 	String ^GetLastSIMEXError()
 	{
@@ -215,6 +275,47 @@ public:
 	}
 
 	void FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &endian, AssetBuffer ^buffer );
+
+#ifdef GAME_TT
+	AssetBuffer ^ProcessAudioMixerInstance( InstanceDeclaration ^declaration )
+	{
+		AssetBuffer ^buffer = gcnew AssetBuffer();
+		bool isBigEndian = m_Platform == TargetPlatform::Win32 ? false : true;
+		Node *node = new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager );
+		Marshaler::NodeHolder holder( node );
+		SageBinaryData::AudioMixer *mixer;
+		Relo::Tracker tracker( &mixer );
+		SageBinaryData::AudioMixerRuntime *runtime;
+		Relo::Tracker runtimeTracker( &runtime );
+		Endian::EndianHelper endian( isBigEndian );
+		memcpy( runtime, mixer, sizeof( SageBinaryData::BaseAssetType ) );
+		Marshaler::Marshal( node, *mixer, tracker );
+
+		String ^file = declaration->XmlNode->Attributes["File"]->Value;
+		pin_ptr<const wchar_t> path = PtrToStringChars( GetExtendedPath( file ) );
+		FILE *mixerFile = _wfopen( path, L"rb" );
+		if ( mixerFile )
+		{
+			fseek( mixerFile, 0, SEEK_END );
+			runtime->m_MixerDataSize = ftell( mixerFile );
+			rewind( mixerFile );
+			runtimeTracker.Push( (char **)&runtime->m_MixerData, runtime->m_MixerDataSize );
+			if ( fread( runtime->m_MixerData, 1, runtime->m_MixerDataSize, mixerFile ) != runtime->m_MixerDataSize )
+			{
+				m_Tracer->TraceWarning( "ProcessAudioMixerInstance encountered a problem while reading Mixer data file: {0}", file );
+			}
+			fclose( mixerFile );
+		}
+		else
+		{
+			m_Tracer->TraceWarning( "ProcessAudioMixerInstance could not find the Mixer Data file: {0}", file );
+		}
+
+		Marshaler::EndianCorrect( *runtime, endian );
+		FinalizeTracker( runtimeTracker, endian, buffer );
+		return buffer;
+	}
+#endif
 
 	AssetBuffer ^ProcessPathMusicMapInstance( InstanceDeclaration ^declaration )
 	{
@@ -231,8 +332,8 @@ public:
 		Marshaler::Marshal( node, *map, tracker );
 
 		String ^file = declaration->XmlNode->Attributes["File"]->Value;
-		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
-		FILE *mapFile = fopen( (const char *)filePointer.ToPointer(), "rb" );
+		pin_ptr<const wchar_t> path = PtrToStringChars( GetExtendedPath( file ) );
+		FILE *mapFile = _wfopen( path, L"rb" );
 		if ( mapFile )
 		{
 			fseek( mapFile, 0, SEEK_END );
@@ -249,7 +350,6 @@ public:
 		{
 			m_Tracer->TraceWarning( "ProcessPathMusicMapInstance could not find the Map Data file: {0}", file );
 		}
-		Marshal::FreeHGlobal( filePointer );
 
 		Marshaler::EndianCorrect( *runtime, endian );
 		FinalizeTracker( runtimeTracker, endian, buffer );
@@ -313,8 +413,7 @@ public:
 
 		int handle = 0;
 		String ^headerFile = declaration->XmlNode->Attributes["PathfinderTrackHeader"]->Value;
-		AnsiString headerFileNameText( headerFile );
-		const char *headerFileName = headerFileNameText.Get();
+		pin_ptr<const wchar_t> headerFileName = PtrToStringChars( GetExtendedPath( headerFile ) );
 		String ^id = declaration->XmlNode->Attributes["id"]->Value;
 		AnsiString nameText( id );
 		const char *name = nameText.Get();
@@ -359,8 +458,7 @@ public:
 
 		int eventID = 0;
 		String ^headerFile = declaration->XmlNode->Attributes["PathfinderEventHeader"]->Value;
-		IntPtr headerFilePointer = Marshal::StringToHGlobalAnsi( headerFile );
-		const char *headerFileName = (const char *)headerFilePointer.ToPointer();
+		pin_ptr<const wchar_t> headerFileName = PtrToStringChars( GetExtendedPath( headerFile ) );
 		String ^id = declaration->XmlNode->Attributes["id"]->Value;
 		IntPtr namePointer = Marshal::StringToHGlobalAnsi( id );
 		const char *name = (const char *)namePointer.ToPointer();
@@ -390,14 +488,25 @@ public:
 		Relo::Tracker runtimeTracker( &runtime );
 		Endian::EndianHelper endian( isBigEndian );
 		memcpy( runtime, musicEvent, sizeof( SageBinaryData::BaseAssetType ) );
+#ifdef GAME_RA3
 		if ( musicEvent->m_XferAlternateEvent )
 		{
 			runtimeTracker.Push( (char **)&runtime->m_XferAlternateEvent, sizeof( TypedAssetId<SageBinaryData::PathMusicEvent> ) );
 			memcpy( runtime->m_XferAlternateEvent, musicEvent->m_XferAlternateEvent, sizeof( TypedAssetId<SageBinaryData::PathMusicEvent> ) );
 		}
 		runtime->m_IsXferable = musicEvent->m_IsXferable;
+#else
+		if ( musicEvent->m_RestartAlternateEvent )
+		{
+			runtimeTracker.Push( (char **)&runtime->m_RestartAlternateEvent, sizeof( TypedAssetId<SageBinaryData::PathMusicEvent> ) );
+			memcpy( runtime->m_RestartAlternateEvent, musicEvent->m_RestartAlternateEvent, sizeof( TypedAssetId<SageBinaryData::PathMusicEvent> ) );
+		}
+		runtime->m_IsCacheable = musicEvent->m_IsCacheable;
+#endif
+#ifdef GAME_TT
+		runtime->m_DuplicateHandling = musicEvent->m_DuplicateHandling;
+#endif
 		runtime->m_EventNameHash = eventID;
-		Marshal::FreeHGlobal( headerFilePointer );
 		Marshal::FreeHGlobal( namePointer );
 
 		Marshaler::EndianCorrect( *runtime, endian );
@@ -405,22 +514,34 @@ public:
 		return buffer;
 	}
 
-
+#ifndef GAME_RA3EP1
 	AssetBuffer ^ProcessAudioFileMP3PassthroughInstance( InstanceDeclaration ^declaration )
 	{
 		AssetBuffer ^buffer = gcnew AssetBuffer();
-		bool isBigEndian = m_Platform != TargetPlatform::Win32;
+		AudioCompletion ^completion = gcnew AudioCompletion( this, declaration, buffer );
 		Node *node = new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager );
 		Marshaler::NodeHolder holder( node );
 		SageBinaryData::AudioFileMP3Passthrough *passthrough;
-		Relo::Tracker tracker( &passthrough );
+		completion->m_Tracker = new Relo::Tracker( &passthrough );
+		Marshaler::Marshal( node, *passthrough, *completion->m_Tracker );
+		completion->m_Passthrough = passthrough;
+		buffer->Completion = completion;
+		return buffer;
+	}
+
+private:
+	// Leaves the buffer empty if the file is no use.
+	void CompleteAudioFileMP3Passthrough( AudioCompletion ^completion )
+	{
+		InstanceDeclaration ^declaration = completion->m_Declaration;
+		SageBinaryData::AudioFileMP3Passthrough *passthrough = completion->m_Passthrough;
+		String ^file = completion->m_File;
+		bool isBigEndian = m_Platform != TargetPlatform::Win32;
 		SageBinaryData::AudioFileMP3PassthroughRuntime *runtime;
 		Relo::Tracker runtimeTracker( &runtime );
 		Endian::EndianHelper endian( isBigEndian );
-		Marshaler::Marshal( node, *passthrough, tracker );
 		runtime->m_IsStreamed = passthrough->m_IsStreamed;
 
-		String ^file = declaration->XmlNode->Attributes["File"]->Value;
 		memcpy( runtime, passthrough, sizeof( SageBinaryData::BaseAssetType ) );
 		if ( passthrough->m_SubtitleStringName )
 		{
@@ -435,24 +556,20 @@ public:
 			Marshal::FreeHGlobal( subtitlePointer );
 		}
 
-		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
-		const char *fileName = (const char *)filePointer.ToPointer();
-		if ( SIMEX_id( fileName, 0 ) != 34 )
+		FileName fileName( file );
+		if ( SIMEX_id( fileName.Get(), 0 ) != 34 )
 		{
-			Marshal::FreeHGlobal( filePointer );
-			Console::WriteLine( "Warning: Passthrough is for MP3 format only.  Cannot process \"{0}\"", file );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Passthrough is for MP3 format only.  Cannot process \"{0}\"", file );
+			return;
 		}
 
 		SINSTANCE *instance = NULL;
-		int count = SIMEX_open( fileName, 0, 34, &instance );
-		Marshal::FreeHGlobal( filePointer );
-		filePointer = IntPtr::Zero;
+		int count = SIMEX_open( fileName.Get(), 0, 34, &instance );
 		AutoSINSTANCECloser instanceCloser( instance );
 		if ( count <= 0 || !instance )
 		{
-			Console::WriteLine( "Warning: Could not begin audio processing of \"{0}\": {1}.", file, GetLastSIMEXError() );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Could not begin audio processing of \"{0}\": {1}.", file, GetLastSIMEXError() );
+			return;
 		}
 
 		for ( int i = 0; i < count; i++ )
@@ -468,7 +585,7 @@ public:
 				runtime->m_NumberOfChannels = info->sound[0]->channels;
 				if ( runtime->m_NumberOfChannels != 1 && runtime->m_NumberOfChannels != 2 )
 				{
-					Console::WriteLine( "Warning: MP3 Audio file {0} has {1} channels. The only supported channel counts are 1, 2", declaration, runtime->m_NumberOfChannels );
+					Tracer::WriteLine( "Warning: MP3 Audio file {0} has {1} channels. The only supported channel counts are 1, 2", declaration, runtime->m_NumberOfChannels );
 				}
 			}
 		}
@@ -481,10 +598,11 @@ public:
 		File::SetAttributes( declaration->CustomDataPath, File::GetAttributes( declaration->CustomDataPath ) & ~FileAttributes::ReadOnly );
 
 		Marshaler::EndianCorrect( *runtime, endian );
-		FinalizeTracker( runtimeTracker, endian, buffer );
-		return buffer;
+		FinalizeTracker( runtimeTracker, endian, completion->m_Buffer );
 	}
 
+public:
+#endif
 
 	// The rate the codec can hold. SIMEX_write would resample to it as well, but only after the runtime data was filled in.
 	static int GetSupportedSampleRate( int compression, int sampleRate )
@@ -503,18 +621,14 @@ public:
 	AssetBuffer ^ProcessAudioFileInstance( InstanceDeclaration ^declaration )
 	{
 		AssetBuffer ^buffer = gcnew AssetBuffer();
-		bool isBigEndian = m_Platform == TargetPlatform::Win32 ? false : true;
+		AudioCompletion ^completion = gcnew AudioCompletion( this, declaration, buffer );
 		Node *node = new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager );
 		Marshaler::NodeHolder holder( node );
 		SageBinaryData::AudioFile *audioFile;
-		Relo::Tracker tracker( &audioFile );
-		SageBinaryData::AudioFileRuntime *runtime;
-		Relo::Tracker runtimeTracker( &runtime );
-		Endian::EndianHelper endian( isBigEndian );
-		Marshaler::Marshal( node, *audioFile, tracker );
+		completion->m_Tracker = new Relo::Tracker( &audioFile );
+		Marshaler::Marshal( node, *audioFile, *completion->m_Tracker );
 
-		String ^file = declaration->XmlNode->Attributes["File"]->Value;
-		String ^directory = Path::GetDirectoryName( file )->ToLower();
+		String ^directory = Path::GetDirectoryName( completion->m_File )->ToLower();
 		bool isInSounds = directory->EndsWith( "\\sounds" );
 
 		bool *isStreamedSetting;
@@ -619,6 +733,31 @@ public:
 			isStreamed = !isInSounds;
 		}
 
+		completion->m_AudioFile = audioFile;
+		completion->m_IsStreamed = isStreamed;
+		completion->m_SampleRateSetting = sampleRateSetting;
+		completion->m_Quality = quality;
+		completion->m_Compression = compression;
+		buffer->Completion = completion;
+		return buffer;
+	}
+
+private:
+	// Leaves the buffer empty if the file is no use.
+	void CompleteAudioFile( AudioCompletion ^completion )
+	{
+		InstanceDeclaration ^declaration = completion->m_Declaration;
+		SageBinaryData::AudioFile *audioFile = completion->m_AudioFile;
+		String ^file = completion->m_File;
+		bool isStreamed = completion->m_IsStreamed;
+		int *sampleRateSetting = completion->m_SampleRateSetting;
+		int quality = completion->m_Quality;
+		int compression = completion->m_Compression;
+		bool isBigEndian = m_Platform == TargetPlatform::Win32 ? false : true;
+		SageBinaryData::AudioFileRuntime *runtime;
+		Relo::Tracker runtimeTracker( &runtime );
+		Endian::EndianHelper endian( isBigEndian );
+
 		memcpy( runtime, audioFile, sizeof( SageBinaryData::BaseAssetType ) );
 		if ( audioFile->m_SubtitleStringName )
 		{
@@ -639,55 +778,47 @@ public:
 		runtime->m_SampleRate = 0;
 		runtime->m_HeaderData = NULL;
 		runtime->m_HeaderDataSize = 0;
+#ifdef GAME_TT
+		runtime->m_SeekData = NULL;
+		runtime->m_SeekDataSize = 0;
+#endif
 
 		if ( !File::Exists( file ) )
 		{
-			Console::WriteLine( "Warning: Couldn't open audio file \"{0}\".", file );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Couldn't open audio file \"{0}\".", file );
+			return;
 		}
-		IntPtr filePointer = Marshal::StringToHGlobalAnsi( file );
-		const char *fileName = (const char *)filePointer.ToPointer();
+		FileName fileName( file );
 
-		int format = SIMEX_id( fileName, 0 );
-		if ( format != 1 && format != 0 )
-			Marshal::FreeHGlobal( filePointer );
+		int format = SIMEX_id( fileName.Get(), 0 );
 		if ( format < 0 )
 		{
-			Console::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. It is damaged or not a WAVE or AIFF file.", file );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Unable to identify format of \"{0}\"; cannot process. It is damaged or not a WAVE or AIFF file.", file );
+			return;
 		}
 		if ( format != 1 && format != 0 )
 		{
-			Console::WriteLine( "Warning: Input files must be WAVE or AIFF format. Cannot process \"{0}\"", file );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Input files must be WAVE or AIFF format. Cannot process \"{0}\"", file );
+			return;
 		}
 
 		SINSTANCE *instance = NULL;
-		int count = SIMEX_open( fileName, 0, format, &instance );
-		Marshal::FreeHGlobal( filePointer );
-		filePointer = IntPtr::Zero;
-		fileName = NULL;
+		int count = SIMEX_open( fileName.Get(), 0, format, &instance );
 		AutoSINSTANCECloser instanceCloser( instance );
 		if ( count <= 0 || !instance )
 		{
-			Console::WriteLine( "Warning: Could not begin audio processing of \"{0}\": {1}.", file, GetLastSIMEXError() );
-			return nullptr;
+			Tracer::WriteLine( "Warning: Could not begin audio processing of \"{0}\": {1}.", file, GetLastSIMEXError() );
+			return;
 		}
 
 		String ^tempFile = declaration->CustomDataPath + TempFilenameSuffix;
 		AutoCleanUpTempFiles cleanUp( tempFile );
-		IntPtr tempFilePointer = Marshal::StringToHGlobalAnsi( tempFile );
-		const char *tempFileName = (const char *)tempFilePointer.ToPointer();
+		FileName tempFileName( tempFile );
 		SINSTANCE *output = NULL;
-		if ( !SIMEX_create( tempFileName, 39, &output ) )
+		if ( !SIMEX_create( tempFileName.Get(), 39, &output ) )
 		{
-			Marshal::FreeHGlobal( tempFilePointer );
-			tempFilePointer = IntPtr::Zero;
 			throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error preparing audio output file \"{0}\" (SIMEX_create(): {1}).", tempFile, GetLastSIMEXError() );
 		}
-		Marshal::FreeHGlobal( tempFilePointer );
-		tempFilePointer = IntPtr::Zero;
-		tempFileName = NULL;
 		AutoSINSTANCEWCloser outputCloser( output );
 
 		bool processed = false;
@@ -720,7 +851,9 @@ public:
 				}
 
 				info->sound[0]->samplerep = compression;
-				m_Tracer->TraceNote( "Setting compression type to {0}. ", gcnew String( SIMEX_getsamplerepname( compression ) ) );
+				// .NET 11 gives a String constructor the argument of a native call written in place, not its result.
+				const char *compressionName = SIMEX_getsamplerepname( compression );
+				m_Tracer->TraceNote( "Setting compression type to {0}. ", gcnew String( compressionName ) );
 
 				if ( compression == 31 || compression == 28 )
 				{
@@ -765,7 +898,7 @@ public:
 
 					if ( sampleRate != info->sound[0]->samplerate )
 					{
-						Console::WriteLine( "Warning: Downsampling of audio file {0} not completely sucessful. Wanted final sample of {1}Hz but got {2}Hz", declaration, sampleRate, info->sound[0]->samplerate );
+						Tracer::WriteLine( "Warning: Downsampling of audio file {0} not completely sucessful. Wanted final sample of {1}Hz but got {2}Hz", declaration, sampleRate, info->sound[0]->samplerate );
 					}
 				}
 
@@ -777,9 +910,19 @@ public:
 					runtime->m_SampleRate = info->sound[0]->samplerate;
 					if ( runtime->m_NumberOfChannels != 1 && runtime->m_NumberOfChannels != 2 && runtime->m_NumberOfChannels != 4 && runtime->m_NumberOfChannels != 6 )
 					{
-						Console::WriteLine( "Warning: Audio file {0} has {1} channels. The only supported channel counts are 1, 2, 4, and 6; sample will probably use only the first channel in the engine", declaration, runtime->m_NumberOfChannels );
+						Tracer::WriteLine( "Warning: Audio file {0} has {1} channels. The only supported channel counts are 1, 2, 4, and 6; sample will probably use only the first channel in the engine", declaration, runtime->m_NumberOfChannels );
 					}
 				}
+
+#ifdef GAME_TT
+				if ( audioFile->m_Seekable )
+				{
+					if ( SIMEX_filterssound( info->sound[0], SIMEX_FILTER_SEEKABLE, NULL ) < 0 )
+					{
+						throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error creating seektable (SIMEX_filterssound(): {0}).", GetLastSIMEXError() );
+					}
+				}
+#endif
 
 				if ( !SIMEX_write( output, info, i ) )
 				{
@@ -789,6 +932,24 @@ public:
 		}
 
 		String ^headerFile = tempFile + ".snr";
+#ifdef GAME_TT
+		if ( audioFile->m_Seekable )
+		{
+			String ^seekFile = tempFile + ".sek";
+			FileName seekFileName( seekFile );
+			GSTREAM *seekStream = gopen( seekFileName.Get() );
+			// SIMEX omits the seek table for looped sounds and codecs without seeking.
+			if ( seekStream )
+			{
+				AutoGSTREAMCloser seekStreamCloser( seekStream );
+				unsigned int seekSize = (int)glen( seekStream );
+				runtimeTracker.Push( (char **)&runtime->m_SeekData, seekSize );
+				gread( seekStream, runtime->m_SeekData, seekSize );
+				runtime->m_SeekDataSize = seekSize;
+				runtimeTracker.Pop();
+			}
+		}
+#endif
 		if ( isStreamed )
 		{
 			String ^dataFile = tempFile + ".sns";
@@ -799,12 +960,8 @@ public:
 			m_Tracer->TraceNote( "Creating output file {0}\n", declaration->CustomDataPath );
 			File::Move( dataFile, declaration->CustomDataPath );
 
-			IntPtr headerFilePointer = Marshal::StringToHGlobalAnsi( headerFile );
-			const char *headerFileName = (const char *)headerFilePointer.ToPointer();
-			GSTREAM *headerStream = gopen( headerFileName );
-			Marshal::FreeHGlobal( headerFilePointer );
-			headerFilePointer = IntPtr::Zero;
-			headerFileName = NULL;
+			FileName headerFileName( headerFile );
+			GSTREAM *headerStream = gopen( headerFileName.Get() );
 			if ( !headerStream )
 			{
 				throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Internal error reading \"{0}\".", headerFile );
@@ -828,18 +985,25 @@ public:
 		}
 
 		Marshaler::EndianCorrect( *runtime, endian );
-		FinalizeTracker( runtimeTracker, endian, buffer );
-		return buffer;
+		FinalizeTracker( runtimeTracker, endian, completion->m_Buffer );
 	}
 
+public:
 	virtual AssetBuffer ^ProcessInstance( InstanceDeclaration ^declaration );
 	virtual unsigned int GetAllTypesHash();
-	virtual unsigned int GetVersionNumber();
 	ExtendedTypeInformation ^GetPathMusicExtendedTypeInformation( unsigned int typeId );
 	ExtendedTypeInformation ^GetAudioFileExtendedTypeInformation( unsigned int typeId );
+#ifdef GAME_TT
+	ExtendedTypeInformation ^GetAudioMixerExtendedTypeInformation( unsigned int typeId );
+#endif
 	virtual ExtendedTypeInformation ^GetExtendedTypeInformation( unsigned int typeId );
 
 private:
+#ifdef GAME_TT
+	static const unsigned int AudioPluginVersion_PC = 0x42C10007;
+#else
+	static const unsigned int AudioPluginVersion_PC = 0x20B10004;
+#endif
 	rw::audio::core::System *m_sndSystem;
 	CoreAllocatorWrapper *m_allocator;
 	static String ^TempFilenameSuffix = "BinaryAssetBuilder.AudioCompiler.tempfile";

@@ -57,11 +57,6 @@ char *strchr (), *strrchr ();
 #endif
 
 
-#ifdef _MSC_VER
-#define snprintf _snprintf
-#endif
-
-
 #include "lame.h"
 #include "id3tag.h"
 #include "util.h"

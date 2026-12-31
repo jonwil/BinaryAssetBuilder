@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- The files of the plugin, the same for each game it is built for. -->
+  <PropertyGroup Label="Globals">
+    <ItemsProjectGuid>{8E3E6C98-988F-58C7-875D-EA083C0EBBF6}</ItemsProjectGuid>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)AssemblyInfo.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)BinaryAssetBuilder.Tokenizer.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)EASTL_New.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)ManagedXml.cpp" />
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryDataTokenize.cpp" />
+  </ItemGroup>
+  <!-- Included by BinaryAssetBuilder.Tokenizer.cpp. -->
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)Marshaler.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryData.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryDataEnums.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryDataMarshal.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)DataInitializers.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Endian.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)FastHash.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Marshaler.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)MarshalerInterfaces.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Plugin.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryData.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryDataProcessInstance.inl" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Tokenized\SageBinaryDataTypeInformation.inl" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)SageBinaryDataSupport.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Stdafx.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Tokenizer.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Tracker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)XmlNode.h" />
+  </ItemGroup>
+</Project>

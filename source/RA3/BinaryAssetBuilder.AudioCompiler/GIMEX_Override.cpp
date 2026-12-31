@@ -1,19 +1,20 @@
 #include "Stdafx.h"
 
 #include <stdarg.h>
-#include <sys/stat.h>
 #include <EASTL/algorithm.h>
+#include <io.h>
 #include <gstream.h>
 
 int stdprintf( const char *format, ... )
 {
-	char buf[512];
+	char buf[2048];
 	int result;
 	va_list args;
 
 	va_start( args, format );
-	result = vsprintf( buf, format, args );
+	result = vsnprintf( buf, sizeof( buf ), format, args );
 	printf( "%s", buf );
+	fflush( stdout );
 	va_end( args );
 	return result;
 }
@@ -71,26 +72,40 @@ static void GIMEX_tempname( char *d, const char *s, const char *ext )
 	strcat( d, ext );
 }
 
+// File names are UTF-8 text.
+struct WidePath
+{
+	wchar_t path[GFILENAME_SIZE];
+
+	WidePath( const char *filename )
+	{
+		if ( !MultiByteToWideChar( CP_UTF8, 0, filename, -1, path, GFILENAME_SIZE ) )
+			path[0] = 0;
+	}
+};
+
 static int GIMEX_isreadonly( const char *filename )
 {
-	struct _stat buf;
+	DWORD attributes = GetFileAttributesW( WidePath( filename ).path );
 
-	if ( _stat( filename, &buf ) != -1 && ( buf.st_mode & _S_IREAD ) && !( buf.st_mode & _S_IWRITE ) )
-	{
-		return 1;
-	}
-	return 0;
+	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_READONLY );
 }
 
 static int GIMEX_isdirectory( const char *filename )
 {
-	struct _stat buf;
+	DWORD attributes = GetFileAttributesW( WidePath( filename ).path );
 
-	if ( _stat( filename, &buf ) != -1 && ( buf.st_mode & _S_IFDIR ) )
-	{
-		return 1;
-	}
-	return 0;
+	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_DIRECTORY );
+}
+
+static int gremove( const char *filename )
+{
+	return !_wremove( WidePath( filename ).path );
+}
+
+static int grename( const char *from, const char *to )
+{
+	return !_wrename( WidePath( from ).path, WidePath( to ).path );
 }
 
 void * __stdcall galloc( int size )
@@ -221,7 +236,7 @@ GSTREAM * __stdcall gopen( const char *filename )
 	}
 	else
 	{
-		fp = fopen( filename, "rb" );
+		fp = _wfopen( WidePath( filename ).path, L"rb" );
 		openmethod = 1;
 	}
 	h = NULL;
@@ -269,7 +284,7 @@ GSTREAM * __stdcall gwopen( const char *filename )
 	FILE *fp;
 	int openmethod;
 	int length;
-	char tempname[512];
+	char tempname[GFILENAME_SIZE];
 
 	fp = NULL;
 	h = NULL;
@@ -298,7 +313,7 @@ GSTREAM * __stdcall gwopen( const char *filename )
 		{
 			strcpy( tempname, filename );
 		}
-		fp = fopen( tempname, "w+b" );
+		fp = _wfopen( WidePath( tempname ).path, L"w+b" );
 		if ( !fp )
 		{
 			gprintf( "gwopen - UNABLE TO OPEN FILE FOR WRITE (%s)\n", tempname );
@@ -337,8 +352,8 @@ int __stdcall gclose( GSTREAM *g )
 	STDSTREAM *h = (STDSTREAM *)g;
 	int ok = 1;
 	int openmethod;
-	char backupname[512];
-	char tempname[512];
+	char backupname[GFILENAME_SIZE];
+	char tempname[GFILENAME_SIZE];
 
 	if ( g )
 	{
@@ -350,20 +365,20 @@ int __stdcall gclose( GSTREAM *g )
 			if ( ok && ( openmethod == 2 || openmethod == 3 ) )
 			{
 				GIMEX_tempname( tempname, h->name, ".tm2" );
-				remove( tempname );
-				rename( h->name, tempname );
-				ok = !rename( h->tempname, h->name );
+				gremove( tempname );
+				grename( h->name, tempname );
+				ok = grename( h->tempname, h->name );
 				if ( ok )
 				{
 					if ( openmethod == 2 )
 					{
 						GIMEX_tempname( backupname, h->name, ".bak" );
-						remove( backupname );
-						rename( tempname, backupname );
+						gremove( backupname );
+						grename( tempname, backupname );
 					}
 					else
 					{
-						remove( tempname );
+						gremove( tempname );
 					}
 				}
 			}

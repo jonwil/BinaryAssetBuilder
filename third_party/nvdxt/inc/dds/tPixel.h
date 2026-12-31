@@ -4,7 +4,7 @@
 #include <memory.h>
 #include <dds/tVector.h>
 #include <dds/nvErrorCodes.h>
-#include "../../../MemoryTracker.h"
+#include "MemoryTracker.h"
 
 #pragma warning(disable : 4201)
 

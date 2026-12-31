@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{3A03C3F4-1497-576E-BD69-BB13AE1524DC}</ProjectGuid>
+    <RootNamespace>BinaryAssetBuilder.AudioCompiler</RootNamespace>
+    <Keyword>NetCoreCProj</Keyword>
+    <Game>RA3EP1</Game>
+    <SchemaModule>Audio</SchemaModule>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\..\props\Cpp.props" />
+  <Import Project="..\..\..\props\ManagedCpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\..\props\Cpp.settings.props" />
+  <Import Project="..\..\..\props\Plugin.props" />
+  <ImportGroup Label="Shared">
+    <Import Project="AudioCompiler.vcxitems" Label="Shared" />
+  </ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>..\External\coreallocator\include;..\External\rwaudiocore\include;..\External\EAThread\include;..\External\rwstdc\include;..\External\EASTL\include;..\External\SIMEX\include;..\External\PPMalloc\include;External;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <Import Project="..\..\..\props\XdkAudio.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\External\rwaudiocore\RA3.rwaudiocore.vcxproj" />
+    <ProjectReference Include="..\External\EAThread\RA3.EAThread.vcxproj" />
+    <ProjectReference Include="..\External\rwstdc\RA3.rwstdc.vcxproj" />
+    <ProjectReference Include="..\External\EASTL\RA3.EASTL.vcxproj" />
+    <ProjectReference Include="..\External\SIMEX\RA3.SIMEX.vcxproj" />
+    <ProjectReference Include="..\External\PPMalloc\RA3.PPMalloc.vcxproj" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

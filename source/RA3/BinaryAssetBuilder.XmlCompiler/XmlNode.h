@@ -44,11 +44,12 @@ public:
 	virtual const char *GetText();
 	virtual void Release();
 
+	void SetFileName( gcroot<System::String ^> path );
+	const wchar_t *GetFileName();
+
 	~Value();
 
 private:
 	char *m_Text;
+	wchar_t *m_FileName;
 };
-
-void ClearSets();
-bool AllSetsEmpty();

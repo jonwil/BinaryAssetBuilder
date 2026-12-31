@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Compiles XML assets into binary streams.</Description>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- A newer version of .NET will do as well. -->
+    <RollForward>Major</RollForward>
+    <CopyToGames>Tools\</CopyToGames>
+    <!-- A build uses several threads that all take a lot of memory. This way they do not wait for each other. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- For a program that runs for less than a minute these cost more than they save. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What is used often is optimized right away, not first after a while without anything new. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <!-- More would take too much of the address space of a 32-bit program. They run on any processor, as other builds can run too. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+    <!-- Text is compared the way Windows does it, as the .NET Framework did. The order of some assets depends on it. -->
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\LogTextBox.cs" />
+    <ProjectReference Include="..\BinaryAssetBuilder.Core\BinaryAssetBuilder.Core.csproj" />
+    <!-- These two are found by name when they are needed. -->
+    <ProjectReference Include="..\BinaryAssetBuilder.ExpressionEval\BinaryAssetBuilder.ExpressionEval.csproj" />
+    <ProjectReference Include="..\BinaryAssetBuilder.GameDataVerifier\BinaryAssetBuilder.GameDataVerifier.csproj" />
+    <None Include="..\..\third_party\managed\Mvp.Xml.dll" Link="Mvp.Xml.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- On 64-bit Windows this gives the 32-bit program 4 GB of address space instead of 2, for very large textures and mods.
+       .NET has no setting for it. The date stays, so that nothing is copied again when nothing has changed. -->
+  <UsingTask TaskName="SetLargeAddressAware" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Program Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const int LargeAddressAware = 0x20;
+        byte[] data = File.ReadAllBytes(Program);
+        int characteristics = BitConverter.ToInt32(data, 0x3C) + 22;
+        if ((data[characteristics] & LargeAddressAware) == 0)
+        {
+            DateTime date = File.GetLastWriteTimeUtc(Program);
+            data[characteristics] |= LargeAddressAware;
+            File.WriteAllBytes(Program, data);
+            File.SetLastWriteTimeUtc(Program, date);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="SetLargeAddressAware" AfterTargets="CopyFilesToOutputDirectory">
+    <SetLargeAddressAware Program="$(OutputPath)$(AssemblyName).exe" />
+  </Target>
+
+</Project>

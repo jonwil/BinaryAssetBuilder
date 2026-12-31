@@ -1,29 +1,11 @@
 #include "Stdafx.h"
 #include "XmlNode.h"
-#include <new>
-
-#include <EASTL/set.h>
+#include "../../FileName.h"
 
 using namespace System;
 using namespace System::Runtime::InteropServices;
 using namespace System::Xml;
 using namespace System::Xml::XPath;
-
-eastl::set<Node *> _nodes;
-eastl::set<List *> _lists;
-eastl::set<Value *> _values;
-
-void ClearSets()
-{
-	_nodes.clear();
-	_lists.clear();
-	_values.clear();
-}
-
-bool AllSetsEmpty()
-{
-	return _nodes.size() == 0 && _lists.size() == 0 && _values.size() == 0;
-}
 
 Node::Node( gcroot<XPathNavigator ^> navigator, gcroot<XmlNamespaceManager ^> namespaceManager ) : m_Navigator( navigator ), m_DefaultValue( nullptr ), m_NamespaceManager( namespaceManager )
 {
@@ -75,6 +57,8 @@ Marshaler::IValue *Node::GetAttributeValue( const char *name, const char *defaul
 				value->Release();
 				value = new Value( unescaped );
 			}
+			if ( !strcmp( name, "File" ) )
+				value->SetFileName( m_Navigator->Value );
 			m_Navigator->MoveToParent();
 		}
 	}
@@ -86,7 +70,12 @@ Marshaler::IValue *Node::GetAttributeValue( const char *name, const char *defaul
 Marshaler::IValue *Node::GetValue()
 {
 	if ( m_Navigator )
-		return new Value( m_Navigator->Value );
+	{
+		Value *value = new Value( m_Navigator->Value );
+		if ( m_Navigator->LocalName == "File" )
+			value->SetFileName( m_Navigator->Value );
+		return value;
+	}
 	if ( m_DefaultValue )
 		return new Value( m_DefaultValue );
 	return NULL;
@@ -123,9 +112,22 @@ void List::Release()
 	delete this;
 }
 
-Value::Value( gcroot<String ^> text )
+Value::Value( gcroot<String ^> text ) : m_FileName( NULL )
 {
 	m_Text = (char *)Marshal::StringToHGlobalAnsi( text ).ToPointer();
+}
+
+// A path can hold characters that the text has not, and be too long for the file functions of C++.
+void Value::SetFileName( gcroot<String ^> path )
+{
+	m_FileName = (wchar_t *)Marshal::StringToHGlobalUni( BinaryAssetBuilder::GetExtendedPath( path ) ).ToPointer();
+}
+
+const wchar_t *Value::GetFileName()
+{
+	if ( !m_FileName )
+		SetFileName( gcnew String( m_Text ) );
+	return m_FileName;
 }
 
 const char *Value::GetText()
@@ -141,4 +143,5 @@ void Value::Release()
 Value::~Value()
 {
 	Marshal::FreeHGlobal( (IntPtr)m_Text );
+	Marshal::FreeHGlobal( (IntPtr)m_FileName );
 }

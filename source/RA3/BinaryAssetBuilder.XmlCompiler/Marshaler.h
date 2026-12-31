@@ -170,7 +170,7 @@ void EndianCorrect( Relo::AssetId &string, Endian::EndianHelper &endian )
 
 void Marshal( const char *text, Relo::AssetId &string, Relo::Tracker &tracker );
 
-void Marshal( const char *text, Relo::DataBlob &object, Relo::Tracker &tracker );
+void Marshal( IValue *value, Relo::DataBlob &object, Relo::Tracker &tracker );
 
 inline bool IsHexadecimal( const char *text )
 {

@@ -5,7 +5,7 @@ namespace BinaryAssetBuilder
 namespace Tokenizer
 {
 
-public ref class Plugin : public BinaryAssetBuilder::Core::IAssetBuilderPlugin
+public ref class Plugin : public BinaryAssetBuilder::Core::IConcurrentAssetBuilderPlugin
 {
 private:
 	static BinaryAssetBuilder::Core::Tracer ^_Tracer = BinaryAssetBuilder::Core::Tracer::GetTracer( "Tokenizer", "Tokenizes XML data into binary data structures." );
@@ -17,11 +17,10 @@ private:
 
 public:
 	virtual void Initialize( System::Object ^configSection, BinaryAssetBuilder::Core::TargetPlatform platform );
-	virtual void ReInitialize( System::Object ^configSection, BinaryAssetBuilder::Core::TargetPlatform platform );
 	template< typename T > void HandleType( gcroot<BinaryAssetBuilder::Core::InstanceDeclaration ^> declaration, gcroot<BinaryAssetBuilder::Core::AssetBuffer ^> buffer );
 	virtual BinaryAssetBuilder::Core::AssetBuffer ^ProcessInstance( BinaryAssetBuilder::Core::InstanceDeclaration ^declaration );
 	virtual unsigned int GetAllTypesHash();
-	virtual unsigned int GetVersionNumber();
+	unsigned int GetVersionNumber();
 	virtual BinaryAssetBuilder::Core::ExtendedTypeInformation ^GetExtendedTypeInformation( unsigned int typeId );
 };
 

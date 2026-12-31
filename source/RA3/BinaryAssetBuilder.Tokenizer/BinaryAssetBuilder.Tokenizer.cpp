@@ -22,11 +22,6 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	_Platform = platform;
 }
 
-void Plugin::ReInitialize( Object ^configSection, TargetPlatform platform )
-{
-	Initialize( configSection, platform );
-}
-
 template< typename T >
 void Plugin::HandleType( gcroot<InstanceDeclaration ^> declaration, gcroot<AssetBuffer ^> buffer )
 {

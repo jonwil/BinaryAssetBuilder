@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- ANTLR declares variables that it does not use. -->
+    <NoWarn>$(NoWarn);CS0219</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BinaryAssetBuilder.Core\BinaryAssetBuilder.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="antlr.runtime" HintPath="..\..\third_party\managed\antlr.runtime.dll" />
+  </ItemGroup>
+
+</Project>

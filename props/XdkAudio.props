@@ -1,0 +1,27 @@
+<Project>
+
+  <!-- The XMA encoder and QuickTime, for the audio plugins. -->
+  <Import Project="XdkHeaders.props" />
+
+  <ItemDefinitionGroup>
+    <Link>
+      <!-- QuickTime's glue was assembled without a table of exception handlers. -->
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <AdditionalDependencies>$(RepositoryRoot)third_party\quicktime\Libraries\qtmlClient.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!-- The audio library of the older two games has no XMA encoder. -->
+  <ItemDefinitionGroup Condition="'$(Game)' != 'TW' And '$(Game)' != 'KW'">
+    <Link>
+      <AdditionalDependencies>$(XdkFolder)lib\xmaencoder.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(Game)' != 'TW' And '$(Game)' != 'KW'">
+    <ClCompile Include="$(RepositoryRoot)third_party\xdk\vc8.cpp">
+      <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,43 @@
+<Project>
+
+  <!-- A program is the same for all games. It goes to the folder CopyToGames of each game's output,
+       either with all that lies beside it or, with CopyOnlyItself, without the libraries it shares with others. -->
+  <ItemGroup>
+    <Game Include="TW;KW;RA3;RA3EP1;TT" />
+  </ItemGroup>
+
+  <Target Name="CopyToGames" AfterTargets="Build" Condition="'$(CopyToGames)' != ''">
+    <PropertyGroup>
+      <CopiedFiles>*</CopiedFiles>
+      <CopiedFiles Condition="'$(CopyOnlyItself)' == 'true'">$(AssemblyName)</CopiedFiles>
+    </PropertyGroup>
+    <ItemGroup>
+      <ProgramFile Include="$(OutputPath)$(CopiedFiles).dll;$(OutputPath)$(CopiedFiles).exe;$(OutputPath)$(CopiedFiles).runtimeconfig.json;$(OutputPath)$(CopiedFiles).cs" />
+      <ProgramFile Remove="@(ProgramFile)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ProgramFile)" DestinationFolder="$(OutputRoot)%(Game.Identity)\$(CopyToGames)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="Config\%(Game.Identity).config" DestinationFiles="$(OutputRoot)%(Game.Identity)\$(CopyToGames)$(TargetFileName.Replace('.dll', '.exe')).config" SkipUnchangedFiles="true" Condition="Exists('Config\%(Game.Identity).config')" />
+  </Target>
+
+  <!-- Visual Studio can start a build before it has restored all projects. Nothing is downloaded, as no project uses packages. -->
+  <Target Name="RestoreFirst" BeforeTargets="ResolvePackageAssets" Condition="'$(MSBuildProjectExtension)' == '.csproj' And '$(BuildingInsideVisualStudio)' == 'true' And '$(DesignTimeBuild)' != 'true' And !Exists('$(ProjectAssetsFile)')">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Restore" Properties="RestoreRecursive=false" />
+  </Target>
+
+  <!-- The C++ runtime of the compiler plugins, so that nobody has to install it. -->
+  <Target Name="CopyCppRuntime" AfterTargets="Build" Condition="'$(MSBuildProjectName)' == 'EALA.Hash'">
+    <ItemGroup>
+      <CppRuntimeFile Include="$(VCToolsRedistInstallDir)x86\Microsoft.VC*.CRT\msvcp140.dll;$(VCToolsRedistInstallDir)x86\Microsoft.VC*.CRT\vcruntime140.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CppRuntimeFile)" DestinationFolder="$(OutputRoot)%(Game.Identity)\Tools" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyLicences" AfterTargets="Build" Condition="'$(MSBuildProjectName)' == 'BinaryAssetBuilder'">
+    <ItemGroup>
+      <LicenceFile Include="$(RepositoryRoot)third_party\**\LICENSE.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LicenceFile)" DestinationFolder="$(OutputRoot)%(Game.Identity)\Licences" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(RepositoryRoot)source\RA3\External\rwaudiocore\source\lame396\COPYING" DestinationFiles="$(OutputRoot)%(Game.Identity)\Licences\LICENSE.LAME.txt" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

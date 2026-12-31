@@ -38,7 +38,7 @@ private:
 		char m_Values[16];
 	};
 
-	float CompressFrame( Frame &dst, int filter, float *val, float scale, float *curPrevVal, bool *excessError, float maxError );
+	float CompressFrame( Frame &dst, int filter, float *val, float scale, float *curPrevVal, bool *excessError, float maxError, float limit );
 
 	SageBinaryData::AnimationChannelType m_Type;
 	unsigned short m_Pivot;

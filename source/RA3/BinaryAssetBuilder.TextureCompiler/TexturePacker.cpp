@@ -48,17 +48,25 @@ TexturePacker::TexturePacker() :
 	Packed = false;
 }
 
-TexturePacker::TexturePacker( SageBinaryData::TerrainTextureAtlas *atlas ) :
+// The name of a file can hold characters that the text in the atlas has not.
+static System::String ^GetFileName( System::Xml::XmlNode ^tile, System::String ^name )
+{
+	System::Xml::XmlAttribute ^attribute = tile->Attributes[name];
+	return attribute ? attribute->Value : System::String::Empty;
+}
+
+TexturePacker::TexturePacker( SageBinaryData::TerrainTextureAtlas *atlas, System::Xml::XmlNode ^node ) :
 	BaseImage( NULL ),
 	NormalImage( NULL )
 {
 	HasNormalMaps = false;
 	Packed = false;
 	Textures.reserve( atlas->m_Tile.m_count );
-	for ( const SageBinaryData::TerrainTextureTile *it = atlas->m_Tile.begin(), *end = atlas->m_Tile.end(); it != end; ++it )
+	const SageBinaryData::TerrainTextureTile *it = atlas->m_Tile.begin();
+	for each ( System::Xml::XmlNode ^tile in node->SelectNodes( "*[local-name() = 'Tile']" ) )
 	{
-		const SageBinaryData::TerrainTextureTile &tile = *it;
-		AddTexture( tile.m_BaseTexture.m_text, tile.m_NormalTexture.m_text, tile.m_TextureID );
+		AddTexture( GetFileName( tile, "BaseTexture" ), GetFileName( tile, "NormalTexture" ), it->m_TextureID );
+		++it;
 	}
 }
 
@@ -98,13 +106,11 @@ void TexturePacker::Reset()
 	}
 }
 
-void TexturePacker::AddTexture( const char *basePath, const char *normalPath, unsigned int Id )
+void TexturePacker::AddTexture( System::String ^baseFile, System::String ^normalFile, unsigned int Id )
 {
 	if ( Packed )
 		return;
 
-	System::String ^baseFile = gcnew System::String( basePath );
-	System::String ^normalFile = gcnew System::String( normalPath );
 	if ( System::IO::File::Exists( baseFile ) )
 	{
 		if ( !baseFile->ToLower()->Contains( "tga" ) || !normalFile->ToLower()->Contains( "tga" ) )
@@ -114,7 +120,7 @@ void TexturePacker::AddTexture( const char *basePath, const char *normalPath, un
 		texture->Id = Id;
 		texture->BaseImage = new nvImage<rgba_t>();
 		bool hasAlpha;
-		LoadImage( *texture->BaseImage, hasAlpha, basePath );
+		LoadImage( *texture->BaseImage, hasAlpha, baseFile );
 		if ( !hasAlpha )
 			ZeroAlphaChannel( texture->BaseImage );
 		if ( ( texture->BaseImage ? texture->BaseImage->width() : 0 ) != 256 || ( texture->BaseImage ? texture->BaseImage->height() : 0 ) != 256 )
@@ -124,7 +130,7 @@ void TexturePacker::AddTexture( const char *basePath, const char *normalPath, un
 		{
 			texture->NormalImage = new nvImage<rgba_t>();
 			bool normalHasAlpha;
-			LoadImage( *texture->NormalImage, normalHasAlpha, normalPath );
+			LoadImage( *texture->NormalImage, normalHasAlpha, normalFile );
 			OneAlphaChannel( texture->NormalImage );
 			HasNormalMaps = true;
 		}

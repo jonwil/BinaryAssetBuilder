@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- The files of the plugin, the same for each game it is built for. -->
+  <PropertyGroup Label="Globals">
+    <ItemsProjectGuid>{C4978017-34A3-5F7A-AF8A-81AB26D3E841}</ItemsProjectGuid>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)AnimationCompression.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)AssemblyInfo.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)BinaryAssetBuilder.W3XCompiler.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)EASTL_New.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)ManagedXml.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)W3DMeshProcessor.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)RNA.cpp" />
+  </ItemGroup>
+  <!-- Included by BinaryAssetBuilder.W3XCompiler.cpp. -->
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)Marshaler.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\W3D\SageBinaryData.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\W3D\SageBinaryDataEnums.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\W3D\SageBinaryDataMarshal.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)AnimationCompression.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Endian.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)FastHash.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Marshaler.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)MarshalerInterfaces.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Plugin.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)RNA.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\W3D\SageBinaryData.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)SageBinaryDataSupport.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Stdafx.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Tracker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)W3DMeshProcessor.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)WWQuat.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)XmlNode.h" />
+  </ItemGroup>
+</Project>

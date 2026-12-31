@@ -1,0 +1,28 @@
+<Project>
+
+  <!-- D3DX, the Xbox 360 texture tiling and NVIDIA's DXT compressor, for the texture plugins. -->
+  <Import Project="XdkHeaders.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(RepositoryRoot)third_party\nvdxt;$(RepositoryRoot)third_party\nvdxt\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- NVIDIA's headers name enums with a typedef that declares nothing. -->
+      <DisableSpecificWarnings>4091;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(RepositoryRoot)third_party\nvdxt\lib\nvDXTlibMTDLL.vc8.lib;$(XdkFolder)lib\d3d9.lib;$(XdkFolder)lib\d3dx9.lib;$(XdkFolder)lib\xgraphics.lib;legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- The libraries import runtime functions that the linker finds in a static library now. -->
+      <AdditionalOptions>/ignore:4217,4286 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClCompile Include="$(RepositoryRoot)third_party\nvdxt\CompressDXT.cpp">
+      <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
+    <ClCompile Include="$(RepositoryRoot)third_party\nvdxt\vc8.cpp">
+      <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
+  </ItemGroup>
+
+</Project>

@@ -8,11 +8,14 @@ void Marshal( const char *text, Relo::AssetId &string, Relo::Tracker &tracker )
 	Marshal( text, (Relo::String<char> &)string, tracker );
 }
 
-void Marshal( const char *text, Relo::DataBlob &object, Relo::Tracker &tracker )
+void Marshal( IValue *value, Relo::DataBlob &object, Relo::Tracker &tracker )
 {
 	object.m_data = NULL;
 	object.m_size = 0;
-	FILE *file = fopen( text, "rb" );
+	if ( !value )
+		return;
+	FILE *file = _wfopen( static_cast<Value *>( value )->GetFileName(), L"rb" );
+	value->Release();
 	if ( file )
 	{
 		fseek( file, 0, SEEK_END );

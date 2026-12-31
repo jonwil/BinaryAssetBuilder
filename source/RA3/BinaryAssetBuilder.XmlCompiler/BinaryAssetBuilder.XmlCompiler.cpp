@@ -1,4 +1,5 @@
 #include "Stdafx.h"
+#include "XmlNode.h"
 #include "Marshaler.h"
 #include "SageBinaryData.cpp"
 #include "SageBinaryDataEnums.cpp"
@@ -16,9 +17,14 @@ void Marshal( const char *text, SageBinaryData::PathMusicMapRuntime &runtimeData
 {
 }
 
+#ifdef GAME_TT
+void Marshal( const char *text, SageBinaryData::AudioMixerRuntime &runtimeData, Relo::Tracker &tracker )
+{
+}
+#endif
+
 }
 
-#include "XmlNode.h"
 #include "Plugin.h"
 
 using namespace System;
@@ -33,11 +39,6 @@ namespace XmlCompiler
 void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 {
 	_Platform = platform;
-}
-
-void Plugin::ReInitialize( Object ^configSection, TargetPlatform platform )
-{
-	Initialize( configSection, platform );
 }
 
 void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &endian, AssetBuffer ^buffer )
@@ -83,15 +84,12 @@ void Plugin::HandleType( gcroot<InstanceDeclaration ^> declaration, gcroot<Asset
 AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 {
 	AssetBuffer ^buffer = gcnew AssetBuffer();
-	ClearSets();
 	switch ( declaration->Handle->TypeId )
 	{
 #include "SageBinaryDataProcessInstance.inl"
 	default:
 		return nullptr;
 	}
-	if ( !AllSetsEmpty() )
-		_Tracer->TraceError( "XmlCompiler appears to leak memory.\n  Document: {0}\n  Instance: {1}\n", declaration->Document->SourcePath, declaration->Handle );
 	return buffer;
 }
 

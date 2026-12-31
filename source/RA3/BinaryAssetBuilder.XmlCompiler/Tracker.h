@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../CheckedMemory.h"
 #include <EASTL/sort.h>
 #include <EASTL/stack.h>
 #include <EASTL/string.h>
@@ -33,10 +34,10 @@ struct Chunk
 		InstanceDataSize = instanceBufferSize;
 		ImportsDataSize = importsBufferSize;
 		if ( RelocationDataSize > 0 )
-			RelocationData = malloc( RelocationDataSize );
+			RelocationData = CheckMemory( malloc( RelocationDataSize ) );
 		if ( ImportsDataSize > 0 )
-			ImportsData = malloc( ImportsDataSize );
-		InstanceData = malloc( InstanceDataSize );
+			ImportsData = CheckMemory( malloc( ImportsDataSize ) );
+		InstanceData = CheckMemory( malloc( InstanceDataSize ) );
 		return true;
 	}
 
@@ -286,7 +287,7 @@ public:
 	{
 		unsigned int size = ( count * elementSize + 3 ) & ~3;
 		Block block;
-		block.m_Data = calloc( 1, size );
+		block.m_Data = CheckMemory( calloc( 1, size ) );
 		block.m_Size = size;
 		block.m_ElementSize = elementSize;
 		m_Blocks.push_back( block );

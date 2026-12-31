@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="BinaryAssetBuilderProject.xsd" LogicalName="BinaryAssetBuilderProject.xsd" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EALA.Hash\EALA.Hash.vcxproj" />
+    <ProjectReference Include="..\EALA.Metrics\EALA.Metrics.csproj" />
+    <ProjectReference Include="..\BinaryAssetBuilder.Utility\BinaryAssetBuilder.Utility.vcxproj" />
+  </ItemGroup>
+
+</Project>

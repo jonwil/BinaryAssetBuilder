@@ -60,12 +60,15 @@ HRESULT XenonBundler::WriteHeader( const VOID *pData, DWORD dwNumBytes )
 {
 	if ( m_dwHeaderSize + dwNumBytes > m_dwHeaderReserveSize )
 	{
-		while ( m_dwHeaderSize + dwNumBytes > m_dwHeaderReserveSize )
-			m_dwHeaderReserveSize *= 2;
+		DWORD dwReserveSize = m_dwHeaderReserveSize;
+		while ( m_dwHeaderSize + dwNumBytes > dwReserveSize )
+			dwReserveSize *= 2;
 
-		m_pHeaderData = (BYTE *)realloc( m_pHeaderData, m_dwHeaderReserveSize );
-		if ( !m_pHeaderData )
+		BYTE *pHeaderData = (BYTE *)realloc( m_pHeaderData, dwReserveSize );
+		if ( !pHeaderData )
 			return E_OUTOFMEMORY;
+		m_pHeaderData = pHeaderData;
+		m_dwHeaderReserveSize = dwReserveSize;
 	}
 
 	memcpy( m_pHeaderData + m_dwHeaderSize, pData, dwNumBytes );
@@ -78,12 +81,15 @@ HRESULT XenonBundler::WriteData( const VOID *pData, DWORD dwNumBytes )
 {
 	if ( m_dwDataSize + dwNumBytes > m_dwDataReserveSize )
 	{
-		while ( m_dwDataSize + dwNumBytes > m_dwDataReserveSize )
-			m_dwDataReserveSize *= 2;
+		DWORD dwReserveSize = m_dwDataReserveSize;
+		while ( m_dwDataSize + dwNumBytes > dwReserveSize )
+			dwReserveSize *= 2;
 
-		m_pData = (BYTE *)realloc( m_pData, m_dwDataReserveSize );
-		if ( !m_pData )
+		BYTE *pData = (BYTE *)realloc( m_pData, dwReserveSize );
+		if ( !pData )
 			return E_OUTOFMEMORY;
+		m_pData = pData;
+		m_dwDataReserveSize = dwReserveSize;
 	}
 
 	memcpy( m_pData + m_dwDataSize, pData, dwNumBytes );
@@ -110,13 +116,13 @@ HRESULT XenonBundler::Process3DTexture( nvImage<rgba_t> &image, const CHAR *strF
 	return texture.Process( image, strFormat, dwLevels );
 }
 
-HRESULT XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
+HRESULT XenonBundler::ProcessDDS( const WCHAR *strFilename, D3DDevice *pDevice )
 {
 	m_dwHeaderSize = 0;
 	m_dwDataSize = 0;
 
 	D3DXIMAGE_INFO ImageInfo;
-	HRESULT hr = D3DXGetImageInfoFromFile( strFilename, &ImageInfo );
+	HRESULT hr = D3DXGetImageInfoFromFileW( strFilename, &ImageInfo );
 	if ( FAILED( hr ) )
 		return hr;
 
@@ -125,7 +131,7 @@ HRESULT XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 	case D3DRTYPE_TEXTURE:
 		{
 			D3DTexture *pTexture = NULL;
-			hr = D3DXCreateTextureFromFile( pDevice, strFilename, &pTexture );
+			hr = D3DXCreateTextureFromFileW( pDevice, strFilename, &pTexture );
 			if ( SUCCEEDED( hr ) && pTexture )
 				hr = ProcessDDSTexture( pTexture );
 			if ( pTexture )
@@ -135,7 +141,7 @@ HRESULT XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 	case D3DRTYPE_CUBETEXTURE:
 		{
 			D3DCubeTexture *pCubeTexture = NULL;
-			hr = D3DXCreateCubeTextureFromFile( pDevice, strFilename, &pCubeTexture );
+			hr = D3DXCreateCubeTextureFromFileW( pDevice, strFilename, &pCubeTexture );
 			if ( SUCCEEDED( hr ) && pCubeTexture )
 				hr = ProcessDDSCubeTexture( pCubeTexture );
 			if ( pCubeTexture )
@@ -145,7 +151,7 @@ HRESULT XenonBundler::ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice )
 	case D3DRTYPE_VOLUMETEXTURE:
 		{
 			D3DVolumeTexture *pVolumeTexture = NULL;
-			hr = D3DXCreateVolumeTextureFromFile( pDevice, strFilename, &pVolumeTexture );
+			hr = D3DXCreateVolumeTextureFromFileW( pDevice, strFilename, &pVolumeTexture );
 			if ( SUCCEEDED( hr ) && pVolumeTexture )
 				hr = ProcessDDSVolumeTexture( pVolumeTexture );
 			if ( pVolumeTexture )

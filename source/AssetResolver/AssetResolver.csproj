@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Adds the WorldBuilder's assets a mod or map uses to its stream.</Description>
+    <OutputType>Exe</OutputType>
+    <RollForward>Major</RollForward>
+    <CopyToGames>Tools\</CopyToGames>
+    <CopyOnlyItself>true</CopyOnlyItself>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\FileReplacer.cs" />
+    <ProjectReference Include="..\BinaryAssetBuilder.Utility\BinaryAssetBuilder.Utility.vcxproj" />
+    <ProjectReference Include="..\EALA.Hash\EALA.Hash.vcxproj" />
+  </ItemGroup>
+
+</Project>

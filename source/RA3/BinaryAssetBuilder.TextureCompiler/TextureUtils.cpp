@@ -1,3 +1,4 @@
+#include "../../FileName.h"
 #include "TextureUtils.h"
 
 namespace BinaryAssetBuilder
@@ -37,14 +38,44 @@ bool HasAlphaChannel( D3DFORMAT format )
 	}
 }
 
-void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, const char *const pPath )
+// XGraphics does the same, but takes far longer because it converts every pixel to floating point and back.
+static bool CopyPixels( nvImage<rgba_t> &dstImage, const D3DLOCKED_RECT &source, D3DFORMAT format )
+{
+	unsigned int alpha;
+	switch ( MAKELEFMT( format ) )
+	{
+	case MAKELEFMT( D3DFMT_LIN_A8R8G8B8 ):
+		alpha = 0;
+		break;
+	case MAKELEFMT( D3DFMT_LIN_X8R8G8B8 ):
+		alpha = 0xFF000000;
+		break;
+	default:
+		return false;
+	}
+	unsigned int width = dstImage.width();
+	for ( unsigned int y = 0; y < dstImage.height(); y++ )
+	{
+		const unsigned int *src = (const unsigned int *)( (const char *)source.pBits + y * source.Pitch );
+		rgba_t *dst = dstImage.pixels() + y * width;
+		for ( unsigned int x = 0; x < width; x++ )
+		{
+			unsigned int pixel = src[x];
+			dst[x].u = ( pixel & 0xFF00FF00 ) | ( ( pixel >> 16 ) & 0xFF ) | ( ( pixel & 0xFF ) << 16 ) | alpha;
+		}
+	}
+	return true;
+}
+
+void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, System::String ^path )
 {
 	if ( !g_pD3DDevice )
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::InternalError, "Textures cannot be loaded because Direct3D 9 found no usable graphics device." );
 
 	D3DTexture *pTexture;
-	if ( FAILED( D3DXCreateTextureFromFile( g_pD3DDevice, pPath, &pTexture ) ) )
-		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "D3DX cannot load the texture '{0}'.", gcnew System::String( pPath ) );
+	pin_ptr<const wchar_t> pPath = PtrToStringChars( GetExtendedPath( path ) );
+	if ( FAILED( D3DXCreateTextureFromFileW( g_pD3DDevice, pPath, &pTexture ) ) )
+		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "D3DX cannot load the texture '{0}'.", path );
 
 	XGTEXTURE_DESC desc;
 	XGGetTextureDesc( pTexture, 0, &desc );
@@ -53,7 +84,7 @@ void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, const char *co
 	D3DLOCKED_RECT lockedRect;
 	pTexture->LockRect( 0, &lockedRect, NULL, 0 );
 	dstImage.resize( desc.Width, desc.Height );
-	if ( FAILED( XGCopySurface( dstImage.pixels(), desc.Width * sizeof( rgba_t ), desc.Width, desc.Height, (D3DFORMAT)MAKELEFMT( D3DFMT_LIN_A8B8G8R8 ), NULL,
+	if ( !CopyPixels( dstImage, lockedRect, desc.Format ) && FAILED( XGCopySurface( dstImage.pixels(), desc.Width * sizeof( rgba_t ), desc.Width, desc.Height, (D3DFORMAT)MAKELEFMT( D3DFMT_LIN_A8B8G8R8 ), NULL,
 		lockedRect.pBits, lockedRect.Pitch, (D3DFORMAT)MAKELEFMT( desc.Format ), NULL, XGCOMPRESS_NO_DITHERING | XGCOMPRESS_ALPHADIVIDE, 0.0f ) ) )
 	{
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "XGraphics cannot copy the texture from the loaded image to the processing image." );

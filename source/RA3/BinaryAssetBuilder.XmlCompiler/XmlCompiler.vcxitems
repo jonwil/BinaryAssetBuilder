@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- The files of the plugin, the same for each game it is built for. -->
+  <PropertyGroup Label="Globals">
+    <ItemsProjectGuid>{3D7A6A59-773F-5F8D-A78E-8F9F07F7E1A3}</ItemsProjectGuid>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)AssemblyInfo.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)BinaryAssetBuilder.XmlCompiler.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)EASTL_New.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)ManagedXml.cpp" />
+  </ItemGroup>
+  <!-- Included by BinaryAssetBuilder.XmlCompiler.cpp. -->
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)Marshaler.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryData.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryDataEnums.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryDataMarshal.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)DataInitializers.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Endian.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)FastHash.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Marshaler.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)MarshalerInterfaces.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Plugin.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryData.h" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryDataProcessInstance.inl" />
+    <ClInclude Include="$(GeneratedFolder)SageBinaryData\Xml\SageBinaryDataTypeInformation.inl" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)SageBinaryDataSupport.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Stdafx.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Tracker.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)XmlNode.h" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{72DDBB37-ABDB-505E-BD76-D29327AE3DFD}</ProjectGuid>
+    <RootNamespace>EASTL</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\props\Cpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\..\..\props\Cpp.settings.props" />
+  <Import Project="..\..\..\..\props\External.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ExceptionHandling>false</ExceptionHandling>
+      <TreatWChar_tAsBuiltInType>false</TreatWChar_tAsBuiltInType>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="source\red_black_tree.cpp" />
+    <ClCompile Include="source\string.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\EABase\config\eacompiler.h" />
+    <ClInclude Include="include\EABase\config\eacompilertraits.h" />
+    <ClInclude Include="include\EABase\config\eaplatform.h" />
+    <ClInclude Include="include\EABase\eabase.h" />
+    <ClInclude Include="include\EASTL\algorithm.h" />
+    <ClInclude Include="include\EASTL\allocator.h" />
+    <ClInclude Include="include\EASTL\functional.h" />
+    <ClInclude Include="include\EASTL\heap.h" />
+    <ClInclude Include="include\EASTL\internal\config.h" />
+    <ClInclude Include="include\EASTL\internal\generic_iterator.h" />
+    <ClInclude Include="include\EASTL\internal\red_black_tree.h" />
+    <ClInclude Include="include\EASTL\internal\type_compound.h" />
+    <ClInclude Include="include\EASTL\internal\type_fundamental.h" />
+    <ClInclude Include="include\EASTL\internal\type_pod.h" />
+    <ClInclude Include="include\EASTL\internal\type_properties.h" />
+    <ClInclude Include="include\EASTL\internal\type_transformations.h" />
+    <ClInclude Include="include\EASTL\iterator.h" />
+    <ClInclude Include="include\EASTL\memory.h" />
+    <ClInclude Include="include\EASTL\set.h" />
+    <ClInclude Include="include\EASTL\sort.h" />
+    <ClInclude Include="include\EASTL\stack.h" />
+    <ClInclude Include="include\EASTL\string.h" />
+    <ClInclude Include="include\EASTL\type_traits.h" />
+    <ClInclude Include="include\EASTL\utility.h" />
+    <ClInclude Include="include\EASTL\vector.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

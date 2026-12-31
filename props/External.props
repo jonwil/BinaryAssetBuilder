@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- For the static libraries under source\*\External. -->
+  <PropertyGroup>
+    <OutDir>$(RepositoryRoot)build\$(Configuration)\lib\</OutDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- Some inline functions have a second body in a source file, so they are expanded in Debug as well. -->
+      <InlineFunctionExpansion Condition="'$(Configuration)' == 'Debug'">OnlyExplicitInline</InlineFunctionExpansion>
+      <!-- Unused locals, old Windows calls and MMX code in EA's codecs, left as they are. -->
+      <DisableSpecificWarnings>4101;4309;4405;4477;4799;4996;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- For the C++/CLI projects. Imported after Cpp.props. -->
+  <PropertyGroup Label="Configuration">
+    <TargetFramework>$(DotNetVersion)-windows</TargetFramework>
+    <CLRSupport>NetCore</CLRSupport>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <OutDir>$(SharedOutput)$(MSBuildProjectName)\</OutDir>
+  </PropertyGroup>
+
+</Project>

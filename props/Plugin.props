@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- For the C++/CLI plugins of a game. The project sets Game and SchemaModule. -->
+  <PropertyGroup>
+    <GeneratedFolder>$(RepositoryRoot)generated\$(Game)\</GeneratedFolder>
+    <TargetName>$(RootNamespace)</TargetName>
+    <OutDir>$(OutputRoot)$(Game)\Tools\</OutDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>GAME_$(Game);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(GeneratedFolder)SageBinaryData\$(SchemaModule);$(GeneratedFolder)SageBinaryData;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <!-- The program and the libraries that all plugins use lie beside them already. -->
+    <ProjectReference>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepositoryRoot)source\BinaryAssetBuilder.Core\BinaryAssetBuilder.Core.csproj" />
+    <ProjectReference Include="$(RepositoryRoot)source\EALA.Hash\EALA.Hash.vcxproj" />
+  </ItemGroup>
+
+</Project>

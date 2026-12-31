@@ -17,7 +17,7 @@ struct FORMATSPEC
 	DWORD dwXboxFormat;
 };
 
-#define FORMAT_LOOKUP( fmt ) { #fmt, fmt }
+#define FORMAT_LOOKUP( fmt ) { #fmt, (DWORD)fmt }
 
 static const FORMATSPEC g_TextureFormats[] =
 {

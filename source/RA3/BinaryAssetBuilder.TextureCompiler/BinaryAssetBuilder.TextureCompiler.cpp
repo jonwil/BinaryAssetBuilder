@@ -1,8 +1,10 @@
 #include "Stdafx.h"
 #include "../../AnsiString.h"
+#include <msclr/auto_handle.h>
 #include "XmlNode.h"
 #include <EASTL/vector.h>
 #include <dxtlib/dxtlib.h>
+#include <CompressDXT.h>
 #include "Marshaler.h"
 #include "SageBinaryData.cpp"
 #include "SageBinaryDataEnums.cpp"
@@ -15,7 +17,7 @@
 #include <xgraphics.h>
 #include "Xenon/SimpleBuffer.h"
 #pragma managed
-#include "../BinaryAssetBuilder.Utility/AssetStream.h"
+#include "../../BinaryAssetBuilder.Utility/AssetStream.h"
 
 namespace BinaryAssetBuilder
 {
@@ -25,7 +27,6 @@ namespace TextureCompiler
 static Direct3D *g_pD3D;
 static D3DDevice *g_pD3DDevice;
 static XenonBundler *g_Bundler;
-static SimpleBuffer *g_Buffer;
 
 }
 }
@@ -145,11 +146,9 @@ Plugin::!Plugin()
 	if ( g_pD3D )
 		g_pD3D->Release();
 	delete g_Bundler;
-	delete g_Buffer;
 	g_pD3DDevice = NULL;
 	g_pD3D = NULL;
 	g_Bundler = NULL;
-	g_Buffer = NULL;
 }
 
 void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
@@ -174,13 +173,6 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 		g_pD3D->CreateDevice( D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, NULL, 0, &presentParameters, &g_pD3DDevice );
 
 	g_Bundler = new XenonBundler( 102400, 1048576 );
-	g_Buffer = new SimpleBuffer( 67108864 );
-}
-
-void Plugin::ReInitialize( Object ^configSection, TargetPlatform platform )
-{
-	_HashCode = HashProvider::GetTypeHash( GetType() );
-	_Platform = platform;
 }
 
 void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &endian, AssetBuffer ^buffer )
@@ -208,41 +200,40 @@ void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &endi
 
 void Plugin::CompressAndEmbed( Relo::Tracker &tracker, TextureFileData &textureData, nvImage<rgba_t> &image, nvCompressionOptions &options )
 {
-	g_Buffer->Reset();
-	options.user_data = g_Buffer;
-	NV_ERROR_CODE error = nvDDS::nvDXTcompress( image, &options, nvDXTWriteCallback );
+	SimpleBuffer buffer( 2097152 );
+	options.user_data = &buffer;
+	NV_ERROR_CODE error = CompressDXT( image, &options, nvDXTWriteCallback );
 	if ( error )
 	{
 		String ^errorString = Marshal::PtrToStringAnsi( IntPtr( (void *)getErrorString( error ) ) );
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::InternalError, "nvDXT Internal Error : " + errorString );
 	}
-	if ( !g_Buffer->m_Size )
+	if ( !buffer.m_Size )
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "Texture data has length 0" );
 	if ( _Platform == TargetPlatform::PlayStation3 )
-		EmbedPS3Texture( tracker, textureData, *g_Buffer );
+		EmbedPS3Texture( tracker, textureData, buffer );
 	else
-		EmbedPCTexture( tracker, textureData, *g_Buffer );
+		EmbedPCTexture( tracker, textureData, buffer );
 }
 
 void Plugin::CompressAndEmbed3D( Relo::Tracker &tracker, TextureFileData &textureData, nvImage<rgba_t> &image, nvCompressionOptions &options )
 {
-	g_Buffer->Reset();
-	options.user_data = g_Buffer;
-	options.textureType = kTextureTypeVolumeMap;
+	SimpleBuffer buffer( 2097152 );
+	options.user_data = &buffer;
 	RGBAMipMappedVolumeMap volume;
 	CreateVolumeRGBAImage( volume, image );
-	NV_ERROR_CODE error = nvDDS::nvDXTcompress( volume, &options, nvDXTWriteCallback );
+	NV_ERROR_CODE error = CompressDXT( volume, &options, nvDXTWriteCallback );
 	if ( error )
 	{
 		String ^errorString = Marshal::PtrToStringAnsi( IntPtr( (void *)getErrorString( error ) ) );
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::InternalError, "nvDXT Internal Error : " + errorString );
 	}
-	if ( !g_Buffer->m_Size )
+	if ( !buffer.m_Size )
 		throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "Texture data has length 0" );
 	if ( _Platform == TargetPlatform::PlayStation3 )
-		EmbedPS3Texture( tracker, textureData, *g_Buffer );
+		EmbedPS3Texture( tracker, textureData, buffer );
 	else
-		EmbedPCTexture( tracker, textureData, *g_Buffer );
+		EmbedPCTexture( tracker, textureData, buffer );
 }
 
 void Plugin::EmbedPCTexture( Relo::Tracker &tracker, TextureFileData &textureData, SimpleBuffer &buffer )
@@ -257,7 +248,7 @@ void Plugin::EmbedPS3Texture( Relo::Tracker &tracker, TextureFileData &textureDa
 {
 	tracker.Push( (unsigned char **)&textureData.m_Data, buffer.m_Size );
 	textureData.m_DataSize = ReverseEndianness( buffer.m_Size );
-	Console::WriteLine( "EmbedPS3Texture reverse endian" );
+	Tracer::WriteLine( "EmbedPS3Texture reverse endian" );
 	memcpy( textureData.m_Data, buffer.m_Data, buffer.m_Size );
 	tracker.Pop();
 }
@@ -285,8 +276,12 @@ static bool ParseBoolean( String ^value )
 	return value == "1" || ( value != "0" && Boolean::Parse( value ) );
 }
 
-void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureFileData &textureData, Relo::Tracker &tracker )
+// Leaves the image to the completion if it has to be compressed.
+void Plugin::ProcessTexture( TextureCompletion ^completion )
 {
+	InstanceDeclaration ^declaration = completion->m_Declaration;
+	TextureFileData &textureData = *completion->m_TextureData;
+	Relo::Tracker &tracker = completion->m_CustomDataTracker ? *completion->m_CustomDataTracker : *completion->m_Tracker;
 	String ^format;
 	String ^fileName = declaration->XmlNode->Attributes["File"]->Value;
 	bool isDDS = fileName->EndsWith( ".dds", StringComparison::OrdinalIgnoreCase );
@@ -313,10 +308,8 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 		format = "D3DFMT_R5G6B5";
 
 	if ( _Platform == TargetPlatform::PlayStation3 && format != "D3DFMT_DXT1" && format != "D3DFMT_DXT1A" && format != "D3DFMT_DXT5" && format != "D3DFMT_DXT3" )
-		Console::WriteLine( "ProcessTexture PS3 Texture {0} forceformat {1}.", (InstanceDeclaration ^)declaration, format );
+		Tracer::WriteLine( "ProcessTexture PS3 Texture {0} forceformat {1}.", declaration, format );
 
-	AnsiString pathText( fileName );
-	const char *path = pathText.Get();
 	bool generateMipMaps = ParseBoolean( declaration->Node->Attributes["GenerateMipMaps"]->Value );
 	String ^type = declaration->Node->Attributes["Type"]->Value;
 	bool allowAutomaticResize = ParseBoolean( declaration->Node->Attributes["AllowAutomaticResize"]->Value );
@@ -328,6 +321,7 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 			format = "D3DFMT_DXT1";
 		if ( isDDS )
 		{
+			pin_ptr<const wchar_t> path = PtrToStringChars( GetExtendedPath( fileName ) );
 			if ( FAILED( g_Bundler->ProcessDDS( path, g_pD3DDevice ) ) )
 				throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "The texture could not be converted for the Xbox 360." );
 			EmbedXenonTexture( tracker, textureData, *g_Bundler );
@@ -336,7 +330,7 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 		{
 			nvImage<rgba_t> image;
 			bool hasAlpha;
-			LoadImage( image, hasAlpha, path );
+			LoadImage( image, hasAlpha, fileName );
 			if ( IsValidTexture( declaration, image ) )
 			{
 				format = GuessProperFormat( declaration, hasAlpha, image, format );
@@ -381,6 +375,8 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 		array<unsigned char> ^data = File::ReadAllBytes( fileName );
 		if ( !data->Length )
 			throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::BadTextureFile, "Texture file has length 0" );
+		if ( data->Length < 128 || BitConverter::ToUInt32( data, 0 ) != MAKEFOURCC( 'D', 'D', 'S', ' ' ) || BitConverter::ToUInt32( data, 4 ) != 124 )
+			_Tracer->TraceWarning( "The texture file '{0}' is not a valid DDS file. The game cannot show {1}.", fileName, declaration->Handle->InstanceName );
 		textureData.m_DataSize = data->Length;
 		tracker.Push( (char **)&textureData.m_Data, textureData.m_DataSize );
 		pin_ptr<unsigned char> pinnedData = &data[0];
@@ -388,29 +384,29 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 		if ( _Platform == TargetPlatform::PlayStation3 )
 		{
 			textureData.m_DataSize = ReverseEndianness( textureData.m_DataSize );
-			Console::WriteLine( "is DDS PS3 reverse endian" );
+			Tracer::WriteLine( "is DDS PS3 reverse endian" );
 		}
 		tracker.Pop();
 	}
 	else
 	{
-		nvImage<rgba_t> image;
+		completion->m_Image = new nvImage<rgba_t>();
+		nvImage<rgba_t> &image = *completion->m_Image;
 		bool hasAlpha;
-		LoadImage( image, hasAlpha, path );
-		if ( IsValidTexture( declaration, image ) )
+		LoadImage( image, hasAlpha, fileName );
+		bool isValid = IsValidTexture( declaration, image );
+		if ( isValid )
 		{
 			format = GuessProperFormat( declaration, hasAlpha, image, format );
-			nvCompressionOptions options = GetNVCompressionOptions( format, generateMipMaps );
+			completion->m_Options = new nvCompressionOptions( GetNVCompressionOptions( format, generateMipMaps ) );
 			if ( type == "VolumeTexture" )
 			{
-				CompressAndEmbed3D( tracker, textureData, image, options );
-				if ( _Platform == TargetPlatform::PlayStation3 )
-					Console::WriteLine( "VolumeTexture CompressAndEmbed3D" );
+				completion->m_Options->textureType = kTextureTypeVolumeMap;
 			}
 			else if ( type == "CubeTexture" )
 			{
 				if ( _Platform == TargetPlatform::PlayStation3 )
-					Console::WriteLine( "CubeTexture unhandled" );
+					Tracer::WriteLine( "CubeTexture unhandled" );
 				throw gcnew BinaryAssetBuilderException( nullptr, ErrorCode::InvalidArgument, "CubeTexture is not currently supported.  Create the cube texture as a DDS with the D3D Texture tool in the meantime." );
 			}
 			else if ( type == "StandardTexture" )
@@ -428,14 +424,22 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 								width = width > 1 ? width / 2 : 1;
 								height = height > 1 ? height / 2 : 1;
 							}
-							options.PreScaleImage( (float)width, (float)height, kMipFilterCubic );
+							completion->m_Options->PreScaleImage( (float)width, (float)height, kMipFilterCubic );
 							_Tracer->TraceInfo( "Resizing the image from {0}x{1} to {2}x{3} on the PS3.  Specify the 'AllowAutomaticResize' field in the texture XML to override this behavior.", image.width(), image.height(), width, height );
 						}
 					}
-					Console::WriteLine( "PS3 StandardTexture, Resize, CompressAndEmbed" );
+					Tracer::WriteLine( "PS3 StandardTexture, Resize, CompressAndEmbed" );
 				}
-				CompressAndEmbed( tracker, textureData, image, options );
 			}
+			else
+			{
+				isValid = false;
+			}
+		}
+		if ( !isValid )
+		{
+			delete completion->m_Image;
+			completion->m_Image = NULL;
 		}
 	}
 }
@@ -443,32 +447,78 @@ void Plugin::ProcessTexture( gcroot<InstanceDeclaration ^> declaration, TextureF
 void Plugin::HandleTextureType( gcroot<InstanceDeclaration ^> declaration, gcroot<AssetBuffer ^> buffer )
 {
 	bool isBigEndian = _Platform == TargetPlatform::Win32 ? false : true;
+	msclr::auto_handle<TextureCompletion> completion( gcnew TextureCompletion( this, declaration, buffer ) );
 	Node *node = new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager );
 	Marshaler::NodeHolder holder( node );
 	SageBinaryData::Texture *texture;
-	Relo::Tracker tracker( &texture );
+	completion->m_Tracker = new Relo::Tracker( &texture );
 	Endian::EndianHelper endian( isBigEndian );
-	Marshaler::Marshal( node, *texture, tracker );
+	Marshaler::Marshal( node, *texture, *completion->m_Tracker );
 	Marshaler::EndianCorrect( *texture, endian );
-	ProcessTexture( declaration, texture->m_TextureData, tracker );
-	FinalizeTracker( tracker, endian, buffer );
+	completion->m_TextureData = &texture->m_TextureData;
+	CompileTexture( completion );
 }
 
 void Plugin::HandleOnDemandTextureType( gcroot<InstanceDeclaration ^> declaration, gcroot<AssetBuffer ^> buffer )
 {
 	bool isBigEndian = _Platform == TargetPlatform::Win32 ? false : true;
+	msclr::auto_handle<TextureCompletion> completion( gcnew TextureCompletion( this, declaration, buffer ) );
 	Node *node = new Node( declaration->Node->CreateNavigator(), declaration->Document->NamespaceManager );
 	Marshaler::NodeHolder holder( node );
 	SageBinaryData::OnDemandTexture *texture;
-	Relo::Tracker tracker( &texture );
+	completion->m_Tracker = new Relo::Tracker( &texture );
 	Endian::EndianHelper endian( isBigEndian );
-	Marshaler::Marshal( node, *texture, tracker );
+	Marshaler::Marshal( node, *texture, *completion->m_Tracker );
 	Marshaler::EndianCorrect( *texture, endian );
-
 	TextureFileData *textureData;
-	Relo::Tracker textureTracker( &textureData );
-	ProcessTexture( declaration, *textureData, textureTracker );
-	gcroot<AssetBuffer ^> customData = gcnew AssetBuffer();
+	completion->m_CustomDataTracker = new Relo::Tracker( &textureData );
+	completion->m_TextureData = textureData;
+	CompileTexture( completion );
+}
+
+void Plugin::CompileTexture( msclr::auto_handle<TextureCompletion> %completion )
+{
+	ProcessTexture( completion.get() );
+	if ( completion->m_Image )
+	{
+		// Four bytes of a pixel for the image and as many for the result.
+		completion->MemorySize = completion->m_Image->size() * 8ll;
+		completion->WorkingMemorySize = GetCompressionMemorySize( *completion->m_Image, *completion->m_Options );
+		completion->m_Buffer->Completion = completion.release();
+	}
+	else
+	{
+		completion->Run();
+	}
+}
+
+void Plugin::CompleteTexture( TextureCompletion ^completion )
+{
+	Endian::EndianHelper endian( _Platform == TargetPlatform::Win32 ? false : true );
+	if ( completion->m_Image )
+	{
+		Relo::Tracker &tracker = completion->m_CustomDataTracker ? *completion->m_CustomDataTracker : *completion->m_Tracker;
+		if ( completion->m_Options->textureType == kTextureTypeVolumeMap )
+		{
+			CompressAndEmbed3D( tracker, *completion->m_TextureData, *completion->m_Image, *completion->m_Options );
+			if ( _Platform == TargetPlatform::PlayStation3 )
+				Tracer::WriteLine( "VolumeTexture CompressAndEmbed3D" );
+		}
+		else
+		{
+			CompressAndEmbed( tracker, *completion->m_TextureData, *completion->m_Image, *completion->m_Options );
+		}
+		delete completion->m_Image;
+		completion->m_Image = NULL;
+	}
+	if ( completion->m_CustomDataTracker )
+		WriteCustomData( completion->m_Declaration, *completion->m_CustomDataTracker, endian );
+	FinalizeTracker( *completion->m_Tracker, endian, completion->m_Buffer );
+}
+
+void Plugin::WriteCustomData( InstanceDeclaration ^declaration, Relo::Tracker &textureTracker, Endian::EndianHelper &endian )
+{
+	AssetBuffer ^customData = gcnew AssetBuffer();
 	FinalizeTracker( textureTracker, endian, customData );
 
 	FileStream ^stream = File::Create( declaration->CustomDataPath );
@@ -490,8 +540,6 @@ void Plugin::HandleOnDemandTextureType( gcroot<InstanceDeclaration ^> declaratio
 	stream->Write( customData->InstanceData, 0, customData->InstanceData->Length );
 	stream->Write( customData->RelocationData, 0, customData->RelocationData->Length );
 	stream->Close();
-
-	FinalizeTracker( tracker, endian, buffer );
 }
 
 void Plugin::HandleTerrainTextureAtlas( gcroot<InstanceDeclaration ^> declaration, gcroot<AssetBuffer ^> buffer )
@@ -505,7 +553,7 @@ void Plugin::HandleTerrainTextureAtlas( gcroot<InstanceDeclaration ^> declaratio
 	Relo::Tracker runtimeTracker( &runtime );
 	Endian::EndianHelper endian( isBigEndian );
 	Marshaler::Marshal( node, *atlas, tracker );
-	TexturePacker packer( atlas );
+	TexturePacker packer( atlas, declaration->Node );
 	if ( packer.Textures.empty() )
 	{
 		FinalizeTracker( runtimeTracker, endian, buffer );
@@ -589,7 +637,7 @@ AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 			HandleTerrainTextureAtlas( declaration, buffer );
 			break;
 		default:
-			Console::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
+			Tracer::WriteLine( "Warning: Couldn't process {0}. No matching handler found.", declaration );
 			return nullptr;
 		}
 	}
@@ -604,18 +652,6 @@ AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 unsigned int Plugin::GetAllTypesHash()
 {
 	return SageBinaryData::AllTypesHash;
-}
-
-unsigned int Plugin::GetVersionNumber()
-{
-	unsigned int version = 0;
-	if ( _Platform == TargetPlatform::Xbox360 )
-		version = TexturePluginVersion_Xenon;
-	else if ( _Platform == TargetPlatform::Win32 )
-		version = TexturePluginVersion_PC;
-	else if ( _Platform == TargetPlatform::PlayStation3 )
-		version = TexturePluginVersion_PS3;
-	return version;
 }
 
 ExtendedTypeInformation ^Plugin::GetExtendedTypeInformation( unsigned int typeId )

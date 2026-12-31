@@ -6,6 +6,8 @@ extern "C" {
 
 typedef struct STDSTREAM GSTREAM;
 
+// File names are UTF-8 text.
+#define GFILENAME_SIZE 1024
 #define STDSTREAM_BUFFERSIZE 8192
 
 struct STDSTREAM
@@ -19,8 +21,8 @@ struct STDSTREAM
 	int writemode;
 	int dirty;
 	int openmethod;
-	char name[512];
-	char tempname[512];
+	char name[GFILENAME_SIZE];
+	char tempname[GFILENAME_SIZE];
 	char buffer[STDSTREAM_BUFFERSIZE];
 };
 

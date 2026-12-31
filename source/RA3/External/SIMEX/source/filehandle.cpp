@@ -1,7 +1,6 @@
 #include <windows.h>
 #include <wchar.h>
 #include <stdarg.h>
-#include <sys/stat.h>
 #include <errno.h>
 
 #include "allocator.h"
@@ -12,12 +11,12 @@ namespace Simex
 
 int stdprintf( const char *format, ... )
 {
-	char buf[512];
+	char buf[2048];
 	int result;
 	va_list args;
 
 	va_start( args, format );
-	result = vsprintf( buf, format, args );
+	result = vsnprintf( buf, sizeof( buf ), format, args );
 	printf( "%s", buf );
 	va_end( args );
 	return result;
@@ -26,13 +25,11 @@ int stdprintf( const char *format, ... )
 int gopenmethod = 3;
 int ( *gprintf )( const char *format, ... ) = stdprintf;
 
-void GetFullPath( const char *filename, wchar_t *path, int size )
+// File names are UTF-8 text.
+void GetWidePath( const char *filename, wchar_t *path, int size )
 {
-	wchar_t name[FILE_NAME_SIZE];
-
-	wcscpy( path, L"\\\\?\\" );
-	mbstowcs( name, filename, FILE_NAME_SIZE );
-	GetFullPathNameW( name, size - 4, path + 4, NULL );
+	if ( !MultiByteToWideChar( CP_UTF8, 0, filename, -1, path, size ) )
+		path[0] = 0;
 }
 
 __int64 WriteFlush( FileHandle *h )
@@ -66,24 +63,20 @@ void TempName( char *d, const char *s, const char *ext )
 
 static int IsReadOnly( const char *filename )
 {
-	struct _stat buf;
+	wchar_t path[FILE_NAME_SIZE];
 
-	if ( _stat( filename, &buf ) != -1 && ( buf.st_mode & _S_IREAD ) && !( buf.st_mode & _S_IWRITE ) )
-	{
-		return 1;
-	}
-	return 0;
+	GetWidePath( filename, path, FILE_NAME_SIZE );
+	DWORD attributes = GetFileAttributesW( path );
+	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_READONLY );
 }
 
 static int IsDirectory( const char *filename )
 {
-	struct _stat buf;
+	wchar_t path[FILE_NAME_SIZE];
 
-	if ( _stat( filename, &buf ) != -1 && ( buf.st_mode & _S_IFDIR ) )
-	{
-		return 1;
-	}
-	return 0;
+	GetWidePath( filename, path, FILE_NAME_SIZE );
+	DWORD attributes = GetFileAttributesW( path );
+	return attributes != INVALID_FILE_ATTRIBUTES && ( attributes & FILE_ATTRIBUTE_DIRECTORY );
 }
 
 void *Allocator::Alloc( int size )
@@ -201,7 +194,7 @@ int Remove( const char *filename )
 {
 	wchar_t path[FILE_NAME_SIZE];
 
-	GetFullPath( filename, path, FILE_NAME_SIZE );
+	GetWidePath( filename, path, FILE_NAME_SIZE );
 	return !_wremove( path );
 }
 
@@ -209,8 +202,8 @@ int Rename( const char *from, const char *to )
 {
 	wchar_t src[FILE_NAME_SIZE], dest[FILE_NAME_SIZE];
 
-	GetFullPath( from, src, FILE_NAME_SIZE );
-	GetFullPath( to, dest, FILE_NAME_SIZE );
+	GetWidePath( from, src, FILE_NAME_SIZE );
+	GetWidePath( to, dest, FILE_NAME_SIZE );
 	int ok = !_wrename( src, dest );
 	if ( !ok && errno == EEXIST && !_wremove( dest ) )
 		ok = !_wrename( src, dest );
@@ -233,7 +226,7 @@ FileHandle *FileHandle::Open( const char *filename )
 	else
 	{
 		wchar_t path[FILE_NAME_SIZE];
-		GetFullPath( filename, path, FILE_NAME_SIZE );
+		GetWidePath( filename, path, FILE_NAME_SIZE );
 		fp = _wfopen( path, L"rb" );
 		openmethod = 1;
 	}
@@ -312,7 +305,7 @@ FileHandle *FileHandle::WOpen( const char *filename )
 			strcpy( tempname, filename );
 		}
 		wchar_t path[FILE_NAME_SIZE];
-		GetFullPath( tempname, path, FILE_NAME_SIZE );
+		GetWidePath( tempname, path, FILE_NAME_SIZE );
 		fp = _wfopen( path, L"w+b" );
 		if ( !fp )
 		{

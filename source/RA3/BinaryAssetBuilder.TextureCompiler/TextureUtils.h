@@ -7,7 +7,7 @@ namespace TextureCompiler
 
 bool IsPowerOfTwo( unsigned int value );
 bool HasAlphaChannel( D3DFORMAT format );
-void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, const char *const pPath );
+void LoadImage( nvImage<rgba_t> &dstImage, bool &hasAlphaChannel, System::String ^path );
 bool Has1BitAlphaChannel( nvImage<rgba_t> &image );
 bool HasConstantAlphaChannel( nvImage<rgba_t> &image );
 void ZeroAlphaChannel( nvImage<rgba_t> *image );

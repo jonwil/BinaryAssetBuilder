@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../../CheckedMemory.h"
+
 namespace BinaryAssetBuilder
 {
 namespace TextureCompiler
@@ -15,7 +17,7 @@ public struct SimpleBuffer
 	{
 		m_Size = 0;
 		m_Capacity = capacity;
-		m_Data = malloc( m_Capacity );
+		m_Data = CheckMemory( malloc( m_Capacity ) );
 	}
 
 	~SimpleBuffer()
@@ -38,11 +40,13 @@ public struct SimpleBuffer
 	{
 		if ( m_Size + size > m_Capacity )
 		{
-			while ( m_Size + size > m_Capacity )
+			unsigned int capacity = m_Capacity;
+			while ( m_Size + size > capacity )
 			{
-				m_Capacity *= 2;
+				capacity *= 2;
 			}
-			m_Data = realloc( m_Data, m_Capacity );
+			m_Data = CheckMemory( realloc( m_Data, capacity ) );
+			m_Capacity = capacity;
 		}
 		memcpy( (char *)m_Data + m_Size, data, size );
 		m_Size += size;

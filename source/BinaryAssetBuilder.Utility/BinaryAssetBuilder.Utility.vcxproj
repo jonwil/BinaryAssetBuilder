@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{89F3CE15-8EBF-5956-ADC5-619877D04C9A}</ProjectGuid>
+    <RootNamespace>BinaryAssetBuilder.Utility</RootNamespace>
+    <Keyword>NetCoreCProj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\props\Cpp.props" />
+  <Import Project="..\..\props\ManagedCpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\props\Cpp.settings.props" />
+  <ItemGroup>
+    <ClCompile Include="AssemblyInfo.cpp" />
+    <ClCompile Include="Asset.cpp" />
+    <ClCompile Include="FloatingPointSettings.cpp" />
+    <ClCompile Include="Manifest.cpp" />
+    <ClCompile Include="ManifestHeader.cpp" />
+    <ClCompile Include="NameBuffer.cpp" />
+    <ClCompile Include="ReferencedFileBuffer.cpp" />
+    <ClCompile Include="UInt32Buffer.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Asset.h" />
+    <ClInclude Include="AssetEntry.h" />
+    <ClInclude Include="AssetHandle.h" />
+    <ClInclude Include="AssetHeader.h" />
+    <ClInclude Include="AssetStream.h" />
+    <ClInclude Include="Endian.h" />
+    <ClInclude Include="FloatingPointSettings.h" />
+    <ClInclude Include="Manifest.h" />
+    <ClInclude Include="ManifestFormat.h" />
+    <ClInclude Include="ManifestHeader.h" />
+    <ClInclude Include="NameBuffer.h" />
+    <ClInclude Include="ReferenceHandle.h" />
+    <ClInclude Include="ReferencedFileBuffer.h" />
+    <ClInclude Include="ReferencedManifest.h" />
+    <ClInclude Include="Stdafx.h" />
+    <ClInclude Include="StructWrapper.h" />
+    <ClInclude Include="UInt32Buffer.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

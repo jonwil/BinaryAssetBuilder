@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5A768966-B6FB-5504-BD7B-2F6C991FE1F0}</ProjectGuid>
+    <RootNamespace>SIMEX</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\props\Cpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\..\..\props\Cpp.settings.props" />
+  <Import Project="..\..\..\..\props\External.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>include;..\QuickTime\include;..\rwaudiocore\include;..\rwstdc\include;..\EAThread\include;..\coreallocator\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ExceptionHandling>false</ExceptionHandling>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <TreatWChar_tAsBuiltInType>false</TreatWChar_tAsBuiltInType>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="source\aiff.cpp" />
+    <ClCompile Include="source\bankcmn.cpp" />
+    <ClCompile Include="source\brr.cpp" />
+    <ClCompile Include="source\cdxa.cpp" />
+    <ClCompile Include="source\cdxadec.cpp" />
+    <ClCompile Include="source\coda.cpp" />
+    <ClCompile Include="source\dvi.cpp" />
+    <ClCompile Include="source\ealayer3decf.cpp" />
+    <ClCompile Include="source\ealayer3decs16.cpp" />
+    <ClCompile Include="source\eaxa.cpp" />
+    <ClCompile Include="source\encoderhelper.cpp" />
+    <ClCompile Include="source\fft.cpp" />
+    <ClCompile Include="source\fftfloat.cpp" />
+    <ClCompile Include="source\filehandle.cpp" />
+    <ClCompile Include="source\filters.cpp" />
+    <ClCompile Include="source\gcadpcm.cpp" />
+    <ClCompile Include="source\gcadpcmdec.cpp" />
+    <ClCompile Include="source\gcbank.cpp" />
+    <ClCompile Include="source\gcstream.cpp" />
+    <ClCompile Include="source\impresponse.cpp" />
+    <ClCompile Include="source\lbmpeg.cpp" />
+    <ClCompile Include="source\lbmpeg_ealayer3.cpp" />
+    <ClCompile Include="source\lbmpegpoly_c.cpp" />
+    <ClCompile Include="source\lbmpegpoly_mmx.cpp" />
+    <ClCompile Include="source\mpeg.cpp" />
+    <ClCompile Include="source\mpegheader.cpp" />
+    <ClCompile Include="source\mpeghufftables.cpp" />
+    <ClCompile Include="source\mpegl3base.cpp" />
+    <ClCompile Include="source\mtblkdec.cpp" />
+    <ClCompile Include="source\pcbank.cpp" />
+    <ClCompile Include="source\pcbankint.cpp" />
+    <ClCompile Include="source\pcstream.cpp" />
+    <ClCompile Include="source\pcstreamint.cpp" />
+    <ClCompile Include="source\ps2bank.cpp" />
+    <ClCompile Include="source\ps2stream.cpp" />
+    <ClCompile Include="source\ps3bank.cpp" />
+    <ClCompile Include="source\ps3bankint.cpp" />
+    <ClCompile Include="source\ps3stream.cpp" />
+    <ClCompile Include="source\ps3streamint.cpp" />
+    <ClCompile Include="source\pspbank.cpp" />
+    <ClCompile Include="source\pspbankint.cpp" />
+    <ClCompile Include="source\pspstream.cpp" />
+    <ClCompile Include="source\pspstreamint.cpp" />
+    <ClCompile Include="source\quicktime.cpp" />
+    <ClCompile Include="source\raw.cpp" />
+    <ClCompile Include="source\resample.cpp" />
+    <ClCompile Include="source\reverb.cpp" />
+    <ClCompile Include="source\samples.cpp" />
+    <ClCompile Include="source\seektable.cpp" />
+    <ClCompile Include="source\sign24.cpp" />
+    <ClCompile Include="source\simex.cpp" />
+    <ClCompile Include="source\simexfilters.cpp" />
+    <ClCompile Include="source\sndplayer.cpp" />
+    <ClCompile Include="source\sndstream.cpp" />
+    <ClCompile Include="source\streamcmn.cpp" />
+    <ClCompile Include="source\utalkenc.cpp" />
+    <ClCompile Include="source\vag.cpp" />
+    <ClCompile Include="source\vagdec.cpp" />
+    <ClCompile Include="source\wave.cpp" />
+    <ClCompile Include="source\wiibank.cpp" />
+    <ClCompile Include="source\wiibankint.cpp" />
+    <ClCompile Include="source\wiistream.cpp" />
+    <ClCompile Include="source\wiistreamint.cpp" />
+    <ClCompile Include="source\xboxbank.cpp" />
+    <ClCompile Include="source\xboxdec.cpp" />
+    <ClCompile Include="source\xboxadpcm.cpp" />
+    <ClCompile Include="source\xboxstream.cpp" />
+    <ClCompile Include="source\xenonbank.cpp" />
+    <ClCompile Include="source\xenonbankint.cpp" />
+    <ClCompile Include="source\xenonstream.cpp" />
+    <ClCompile Include="source\xenonstreamint.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\simex.h" />
+    <ClInclude Include="source\allocator.h" />
+    <ClInclude Include="source\coda.h" />
+    <ClInclude Include="source\encoderhelper.h" />
+    <ClInclude Include="source\fft.h" />
+    <ClInclude Include="source\fftfloat.h" />
+    <ClInclude Include="source\filehandle.h" />
+    <ClInclude Include="source\lbmpeg.h" />
+    <ClInclude Include="source\lbmpeg_ealayer3.h" />
+    <ClInclude Include="source\mpegl3base.h" />
+    <ClInclude Include="source\seektable.h" />
+    <ClInclude Include="source\simexi.h" />
+    <ClInclude Include="source\utalk.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -29,7 +29,7 @@ public:
 
 	HRESULT Process2DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, bool bAllowResize, DWORD dwLevels );
 	HRESULT Process3DTexture( nvImage<rgba_t> &image, const CHAR *strFormat, DWORD dwLevels );
-	HRESULT ProcessDDS( const CHAR *strFilename, D3DDevice *pDevice );
+	HRESULT ProcessDDS( const WCHAR *strFilename, D3DDevice *pDevice );
 
 	XenonBundler( DWORD dwHeaderReserveSize, DWORD dwDataReserveSize );
 	~XenonBundler();

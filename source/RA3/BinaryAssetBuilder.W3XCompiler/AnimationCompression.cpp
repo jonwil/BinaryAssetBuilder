@@ -151,7 +151,7 @@ static bool _initTable()
 
 static bool initTable = _initTable();
 
-static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
+static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta, unsigned int start )
 {
 	if ( anim.size() < 2 )
 		return -1;
@@ -175,7 +175,7 @@ static int FindUselessPacket( const eastl::vector<SrcFrame> &anim, float delta )
 
 	unsigned int bestPacket = 0;
 	float bestError = FLT_MAX;
-	for ( unsigned int i = 0; i < anim.size() - 2; i++ )
+	for ( unsigned int i = start; i < anim.size() - 2; i++ )
 	{
 		if ( anim[i].m_BinaryMove )
 			continue;
@@ -220,7 +220,7 @@ static WWQuat GetQ( const eastl::vector<float> &src )
 	return WWQuat( src[0], src[1], src[2], src[3] );
 }
 
-static int FindUselessPacketQ( const eastl::vector<SrcFrame> &anim, float delta )
+static int FindUselessPacketQ( const eastl::vector<SrcFrame> &anim, float delta, unsigned int start )
 {
 	if ( anim.size() < 2 )
 		return -1;
@@ -247,7 +247,7 @@ static int FindUselessPacketQ( const eastl::vector<SrcFrame> &anim, float delta 
 
 	unsigned int bestPacket = 0;
 	float bestError = FLT_MAX;
-	for ( unsigned int i = 0; i < anim.size() - 2; i++ )
+	for ( unsigned int i = start; i < anim.size() - 2; i++ )
 	{
 		if ( anim[i].m_BinaryMove )
 			continue;
@@ -299,22 +299,26 @@ CompressedTimecoded *CompressedTimecoded::Compress( const SageBinaryData::Animat
 	unsigned int minFrames = (unsigned int)( (float)src.size() * settings.m_ForceReductionRate );
 	if ( minFrames < 1 )
 		minFrames = 1;
+	unsigned int start = 0;
 
 	if ( channel->m_Type == SageBinaryData::AnimationChannelType_Orientation )
 	{
 		float tolerance = settings.m_MaxRotationError;
 		while ( channel->m_Frames.size() > minFrames || tolerance >= 0.0f )
 		{
-			int packet = FindUselessPacketQ( channel->m_Frames, tolerance );
+			int packet = FindUselessPacketQ( channel->m_Frames, tolerance, start );
 			if ( packet < 0 )
 			{
 				if ( tolerance < 0.0f )
 					break;
 				tolerance = -1.0f;
+				start = 0;
 			}
 			else
 			{
 				channel->m_Frames.erase( channel->m_Frames.begin() + packet );
+				// Up to here every packet was needed, and still is.
+				start = tolerance >= 0.0f && packet > 2 ? packet - 2 : 0;
 			}
 		}
 	}
@@ -323,16 +327,19 @@ CompressedTimecoded *CompressedTimecoded::Compress( const SageBinaryData::Animat
 		float tolerance = channel->m_Type == SageBinaryData::AnimationChannelType_Visibility ? settings.m_MaxVisibilityError : settings.m_MaxTranslationError;
 		while ( channel->m_Frames.size() > minFrames || tolerance >= 0.0f )
 		{
-			int packet = FindUselessPacket( channel->m_Frames, tolerance );
+			int packet = FindUselessPacket( channel->m_Frames, tolerance, start );
 			if ( packet < 0 )
 			{
 				if ( tolerance < 0.0f )
 					break;
 				tolerance = -1.0f;
+				start = 0;
 			}
 			else
 			{
 				channel->m_Frames.erase( channel->m_Frames.begin() + packet );
+				// Up to here every packet was needed, and still is.
+				start = tolerance >= 0.0f && packet > 2 ? packet - 2 : 0;
 			}
 		}
 	}
@@ -387,7 +394,7 @@ void CompressedTimecoded::WriteOut( Relo::Tracker &tracker, Endian::EndianHelper
 	tracker.Pop();
 }
 
-float CompressedAdaptiveDelta::CompressFrame( Frame &dst, int filter, float *val, float scale, float *curPrevVal, bool *excessError, float maxError )
+float CompressedAdaptiveDelta::CompressFrame( Frame &dst, int filter, float *val, float scale, float *curPrevVal, bool *excessError, float maxError, float limit )
 {
 	dst.m_Filter = filter;
 	int maxDelta = m_NumBits == 4 ? 8 : 128;
@@ -421,6 +428,8 @@ float CompressedAdaptiveDelta::CompressFrame( Frame &dst, int filter, float *val
 		totalError += absError;
 		if ( excessError && absError > maxError )
 			*excessError = true;
+		if ( !curPrevVal && totalError >= limit )
+			break;
 	}
 
 	if ( curPrevVal )
@@ -497,7 +506,7 @@ CompressedAdaptiveDelta *CompressedAdaptiveDelta::Compress( const SageBinaryData
 				float bestError = FLT_MAX;
 				for ( int filter = 0; filter < FILTER_TABLE_SIZE; filter++ )
 				{
-					float error = channel->CompressFrame( frame, filter, val, channel->m_Scale, NULL, NULL, 0.0f );
+					float error = channel->CompressFrame( frame, filter, val, channel->m_Scale, NULL, NULL, 0.0f, bestError );
 					if ( error < bestError )
 					{
 						bestFilter = filter;
@@ -505,7 +514,13 @@ CompressedAdaptiveDelta *CompressedAdaptiveDelta::Compress( const SageBinaryData
 					}
 				}
 
-				channel->CompressFrame( bestFrame, bestFilter, val, channel->m_Scale, &prevVal[i], &excessError, settings.m_MaxAdaptiveDeltaError );
+				if ( bestFilter < 0 )
+				{
+					// The values are not numbers, or too large. The channel is kept in another format.
+					bestFilter = 0;
+					excessError = true;
+				}
+				channel->CompressFrame( bestFrame, bestFilter, val, channel->m_Scale, &prevVal[i], &excessError, settings.m_MaxAdaptiveDeltaError, FLT_MAX );
 				channel->m_Frames.push_back( bestFrame );
 			}
 			frameIndex += 16;

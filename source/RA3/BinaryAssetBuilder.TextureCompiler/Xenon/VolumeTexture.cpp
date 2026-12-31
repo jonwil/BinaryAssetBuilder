@@ -88,7 +88,8 @@ HRESULT CVolumeTexture::SetupTexture()
 	DWORD dwLevels;
 	{
 		DWORD dwValue = max( m_dwWidth, m_dwHeight );
-		dwLevels = 1UL + (DWORD)( logf( (FLOAT)dwValue ) / logf( 2.0f ) );
+		for ( dwLevels = 1; dwValue > 1; dwValue >>= 1 )
+			dwLevels++;
 
 		if ( m_dwLevels < 1 || m_dwLevels > dwLevels )
 			m_dwLevels = dwLevels;

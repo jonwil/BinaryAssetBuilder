@@ -70,11 +70,6 @@ void Plugin::Initialize( Object ^configSection, TargetPlatform platform )
 	}
 }
 
-void Plugin::ReInitialize( Object ^configSection, TargetPlatform platform )
-{
-	Initialize( configSection, platform );
-}
-
 void Plugin::FinalizeTracker( Relo::Tracker &tracker, Endian::EndianHelper &endian, AssetBuffer ^buffer )
 {
 	Relo::Chunk chunk;
@@ -108,8 +103,14 @@ AssetBuffer ^Plugin::ProcessInstance( InstanceDeclaration ^declaration )
 	{
 	case SageBinaryData::AudioFile::TypeId:
 		return ProcessAudioFileInstance( declaration );
+#ifndef GAME_RA3EP1
 	case SageBinaryData::AudioFileMP3Passthrough::TypeId:
 		return ProcessAudioFileMP3PassthroughInstance( declaration );
+#endif
+#ifdef GAME_TT
+	case SageBinaryData::AudioMixer::TypeId:
+		return ProcessAudioMixerInstance( declaration );
+#endif
 	case SageBinaryData::PathMusicMap::TypeId:
 		return ProcessPathMusicMapInstance( declaration );
 	case SageBinaryData::PathMusicTrack::TypeId:
@@ -126,23 +127,6 @@ unsigned int Plugin::GetAllTypesHash()
 	return SageBinaryData::AllTypesHash;
 }
 
-unsigned int Plugin::GetVersionNumber()
-{
-	if ( m_Platform == TargetPlatform::Xbox360 )
-	{
-		return 0x20B01904;
-	}
-	else if ( m_Platform == TargetPlatform::Win32 )
-	{
-		return 0x20B10004;
-	}
-	else if ( m_Platform == TargetPlatform::PlayStation3 )
-	{
-		return 0x20B00004;
-	}
-	throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Unknown platform {0}", m_Platform );
-}
-
 ExtendedTypeInformation ^Plugin::GetPathMusicExtendedTypeInformation( unsigned int typeId )
 {
 	ExtendedTypeInformation ^information = gcnew ExtendedTypeInformation();
@@ -151,7 +135,11 @@ ExtendedTypeInformation ^Plugin::GetPathMusicExtendedTypeInformation( unsigned i
 	{
 		throw gcnew BinaryAssetBuilderException( ErrorCode::InternalError, "Unknown platform {0}", m_Platform );
 	}
+#ifdef GAME_TT
+	unsigned int version = 10;
+#else
 	unsigned int version = 9;
+#endif
 	switch ( typeId )
 	{
 	case SageBinaryData::PathMusicTrack::TypeId:
@@ -189,7 +177,7 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		}
 		else if ( m_Platform == TargetPlatform::Win32 )
 		{
-			information->ProcessingHash = 0x20B10004 ^ SageBinaryData::AudioFileRuntime::TypeHash;
+			information->ProcessingHash = AudioPluginVersion_PC ^ SageBinaryData::AudioFileRuntime::TypeHash;
 		}
 		else if ( m_Platform == TargetPlatform::PlayStation3 )
 		{
@@ -199,6 +187,7 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		information->TypeHash = SageBinaryData::AudioFile::TypeHash;
 		information->TypeName = gcnew String( SageBinaryData::AudioFile::TypeName );
 		break;
+#ifndef GAME_RA3EP1
 	case SageBinaryData::AudioFileMP3Passthrough::TypeId:
 		if ( m_Platform == TargetPlatform::Xbox360 )
 		{
@@ -206,7 +195,7 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		}
 		else if ( m_Platform == TargetPlatform::Win32 )
 		{
-			information->ProcessingHash = 0x20B10004 ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
+			information->ProcessingHash = AudioPluginVersion_PC ^ SageBinaryData::AudioFileMP3PassthroughRuntime::TypeHash;
 		}
 		else if ( m_Platform == TargetPlatform::PlayStation3 )
 		{
@@ -216,9 +205,28 @@ ExtendedTypeInformation ^Plugin::GetAudioFileExtendedTypeInformation( unsigned i
 		information->TypeHash = SageBinaryData::AudioFileMP3Passthrough::TypeHash;
 		information->TypeName = gcnew String( SageBinaryData::AudioFileMP3Passthrough::TypeName );
 		break;
+#endif
 	}
 	return information;
 }
+
+#ifdef GAME_TT
+ExtendedTypeInformation ^Plugin::GetAudioMixerExtendedTypeInformation( unsigned int typeId )
+{
+	ExtendedTypeInformation ^information = gcnew ExtendedTypeInformation();
+	information->TypeId = typeId;
+	switch ( typeId )
+	{
+	case SageBinaryData::AudioMixer::TypeId:
+		information->ProcessingHash = SageBinaryData::AudioMixerRuntime::TypeHash ^ 1;
+		information->HasCustomData = false;
+		information->TypeHash = SageBinaryData::AudioMixer::TypeHash;
+		information->TypeName = gcnew String( SageBinaryData::AudioMixer::TypeName );
+		break;
+	}
+	return information;
+}
+#endif
 
 ExtendedTypeInformation ^Plugin::GetExtendedTypeInformation( unsigned int typeId )
 {
@@ -226,10 +234,22 @@ ExtendedTypeInformation ^Plugin::GetExtendedTypeInformation( unsigned int typeId
 	{
 		return GetPathMusicExtendedTypeInformation( typeId );
 	}
-	if ( typeId == SageBinaryData::AudioFile::TypeId || typeId == SageBinaryData::AudioFileMP3Passthrough::TypeId )
+	if ( typeId == SageBinaryData::AudioFile::TypeId )
 	{
 		return GetAudioFileExtendedTypeInformation( typeId );
 	}
+#ifndef GAME_RA3EP1
+	if ( typeId == SageBinaryData::AudioFileMP3Passthrough::TypeId )
+	{
+		return GetAudioFileExtendedTypeInformation( typeId );
+	}
+#endif
+#ifdef GAME_TT
+	if ( typeId == SageBinaryData::AudioMixer::TypeId )
+	{
+		return GetAudioMixerExtendedTypeInformation( typeId );
+	}
+#endif
 	return gcnew ExtendedTypeInformation();
 }
 

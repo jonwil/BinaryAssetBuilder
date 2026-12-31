@@ -83,7 +83,7 @@ int GetInfo( SINSTANCE *instance, SINFO **info, int element )
 {
 	int retval = 1;
 	Handle soundhandle = NULL;
-	char name[512];
+	char name[FILE_NAME_SIZE];
 	unsigned long offset;
 	SINFO *newinfo = NULL;
 	OSErr error;
@@ -162,10 +162,10 @@ int GetInfo( SINSTANCE *instance, SINFO **info, int element )
 
 static void expandtofullpath( char *dst, char *filename )
 {
-	char fullpath[512];
+	char fullpath[FILE_NAME_SIZE];
 	char *filepart;
 
-	GetFullPathNameA( filename, 512, fullpath, &filepart );
+	GetFullPathNameA( filename, FILE_NAME_SIZE, fullpath, &filepart );
 	strcpy( dst, fullpath );
 }
 
@@ -189,7 +189,7 @@ Media GetMedia()
 	short resrefnum;
 	Media trackmedia;
 	long numtrack;
-	char name[512];
+	char name[FILE_NAME_SIZE];
 	int i;
 
 	numtrack = GetMovieTrackCount( QTFILE.movie );

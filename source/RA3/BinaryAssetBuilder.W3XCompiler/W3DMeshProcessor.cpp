@@ -243,7 +243,7 @@ static void CheckVertexData( const SageBinaryData::W3DMeshPipelineVertexData &pi
 		CheckNumElements( pipelineData.m_BoneInfluences.m_items[i].m_I.m_count, numVertices, "bone influences" );
 	}
 	if ( pipelineData.m_BoneInfluences.m_count > pipelineData.m_Vertices.m_count )
-		System::Console::WriteLine( "Warning: The mesh has {0} bone influences for each vertex but only {1} positions. The other influences are left out.", pipelineData.m_BoneInfluences.m_count, pipelineData.m_Vertices.m_count );
+		BinaryAssetBuilder::Core::Tracer::WriteLine( "Warning: The mesh has {0} bone influences for each vertex but only {1} positions. The other influences are left out.", pipelineData.m_BoneInfluences.m_count, pipelineData.m_Vertices.m_count );
 }
 
 void DetermineVertexDataContents( const SageBinaryData::W3DMeshPipelineVertexData &pipelineData, eastl::vector<DataMapping> &mappings )
