@@ -191,6 +191,10 @@ namespace BinaryAssetBuilder
 		[XmlIgnore]
 		public string[] DataPaths { get; set; }
 
+		// The data paths with {mod}. They come after the others, but first for what a mod includes as a part of itself.
+		[XmlIgnore]
+		public string[] ModDataPaths { get; set; }
+
 		[XmlIgnore]
 		public string[] ArtPaths { get; set; }
 
@@ -205,6 +209,11 @@ namespace BinaryAssetBuilder
 
 		[XmlArray("buildConfigurations")]
 		public BuildConfiguration[] BuildConfigurations { get; set; }
+
+		[XmlIgnore]
+		[OptionalCommandLineOption("mod")]
+		[Description("Folder in Mods that stands for {mod} in the search paths, if it is not the one of the input file")]
+		public string ModName { get; set; }
 
 		[Description("Default search paths for ART: path alias")]
 		[XmlAttribute("defaultArtPaths")]

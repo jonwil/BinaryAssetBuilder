@@ -10,5 +10,8 @@ namespace EALABuild
 		}
 
 		public string[] FileList { get; set; }
+
+		// The path in the target folder for each file, if it is not just the name of the file
+		public string[] TargetNames { get; set; }
 	}
 }

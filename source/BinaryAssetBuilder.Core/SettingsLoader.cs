@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Xml;
 using System.Xml.Serialization;
@@ -7,6 +8,9 @@ namespace BinaryAssetBuilder.Core
 {
 	public class SettingsLoader
 	{
+		// Stands in a search path for the name of the mod that is built.
+		private const string ModVariable = "{mod}";
+
 		// Reads the assetbuilder section of the program's configuration file.
 		public static Settings Load(string configurationFile)
 		{
@@ -92,13 +96,14 @@ namespace BinaryAssetBuilder.Core
 			{
 				dataPaths = settings.DefaultDataPaths;
 			}
-			if (string.IsNullOrEmpty(artPaths) || string.IsNullOrEmpty(dataPaths) || string.IsNullOrEmpty(audioPaths))
+			settings.ArtPaths = ProcessPaths(settings, SplitPaths(artPaths));
+			settings.AudioPaths = ProcessPaths(settings, SplitPaths(audioPaths));
+			settings.DataPaths = ProcessPaths(settings, Array.FindAll(SplitPaths(dataPaths), path => !HasModVariable(path)));
+			settings.ModDataPaths = ProcessPaths(settings, Array.FindAll(SplitPaths(dataPaths), HasModVariable));
+			if (settings.ArtPaths.Length == 0 || settings.DataPaths.Length == 0 || settings.AudioPaths.Length == 0)
 			{
 				throw new BinaryAssetBuilderException(ErrorCode.InvalidArgument, "No search paths for selected configuration specified.");
 			}
-			settings.ArtPaths = ProcessPaths(artPaths);
-			settings.DataPaths = ProcessPaths(dataPaths);
-			settings.AudioPaths = ProcessPaths(audioPaths);
 		}
 
 		public static void PostProcessSettings(string anchorPath)
@@ -153,17 +158,48 @@ namespace BinaryAssetBuilder.Core
 			SetConfiguration(settings, settings.BuildConfigurationName);
 		}
 
-		private static string[] ProcessPaths(string combinedPaths)
+		private static string[] SplitPaths(string combinedPaths)
 		{
-			string[] paths = combinedPaths.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
-			for (int i = 0; i < paths.Length; i++)
+			return (combinedPaths ?? "").Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+		}
+
+		private static bool HasModVariable(string path)
+		{
+			return path.Contains(ModVariable, StringComparison.OrdinalIgnoreCase);
+		}
+
+		private static string[] ProcessPaths(Settings settings, string[] paths)
+		{
+			string modName = GetModName(settings);
+			List<string> result = new List<string>();
+			foreach (string path in paths)
 			{
-				if (paths[i] != "*")
+				if (path == "*")
 				{
-					paths[i] = Path.GetFullPath(Path.Combine(Settings.Current.DataRoot, paths[i]));
+					result.Add(path);
+				}
+				else if (modName != null || !HasModVariable(path))
+				{
+					result.Add(Path.GetFullPath(Path.Combine(settings.DataRoot, path.Replace(ModVariable, modName, StringComparison.OrdinalIgnoreCase))));
 				}
 			}
-			return paths;
+			return result.ToArray();
+		}
+
+		// "MyMod" for a file somewhere in Mods\MyMod, "Maps\MyMap" for one in Mods\Maps\MyMap, and null for one that is not in Mods
+		private static string GetModName(Settings settings)
+		{
+			if (!string.IsNullOrEmpty(settings.ModName))
+			{
+				return settings.ModName;
+			}
+			string directory = string.IsNullOrEmpty(settings.InputPath) ? null : FileNameResolver.GetPathBelow(Path.Combine(settings.DataRoot, "Mods"), Path.GetDirectoryName(settings.InputPath));
+			if (string.IsNullOrEmpty(directory))
+			{
+				return null;
+			}
+			string[] names = directory.Split('\\');
+			return names.Length > 1 && names[0].Equals("Maps", StringComparison.OrdinalIgnoreCase) ? Path.Combine(names[0], names[1]) : names[0];
 		}
 	}
 }

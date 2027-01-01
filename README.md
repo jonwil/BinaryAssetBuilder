@@ -19,7 +19,7 @@ The original reconstruction, which works like EA's tools and has none of their b
 | `EALAModStudio` | Builds and installs a whole mod or map. **This is the one most people need** |
 | `BinaryAssetBuilder` | Turns XML, art and sounds into files the game can load |
 | `AssetResolver` | Makes civilian and terrain objects available to mods and maps |
-| `MakeBig` | Packs a folder into a `.big` file |
+| `BigTool` | Packs a folder into a `.big` file, or unpacks one |
 
 ## 1. Build the tools
 
@@ -57,7 +57,21 @@ The game has to be installed, as EALAModStudio takes missing manifests from it.
 
 Start `EALAModStudio.exe`, choose a mod or map, check the steps you want and press the build button. The finished mod or map is put where the game looks for it.
 
-It works from the command line too:
+### Where to put your files
+
+A mod can have all its files in its own folder:
+
+| Folder | Contents |
+| --- | --- |
+| `Mods\MyMod\Data` | `mod.xml` and your other XML files |
+| `Mods\MyMod\Art` | Your textures and models (`ART:`) |
+| `Mods\MyMod\Audio` | Your sounds and music (`AUDIO:`) |
+| `Mods\MyMod\Misc` or `Mods\MyMod\Additional` | Files that go into the mod as they are, such as `Misc\Data\Maps\...` |
+
+- **Art and sounds:** the mod's own folder is searched first, then the shared `Art` and `Audio` folders next to `Mods`.
+- **XML files (`DATA:`):** the game's files are searched first, then the mod's `Data` folder. So `DATA:GDI/Units/GDIZoneTrooper.xml` is the game's unit, even if your mod has a file with that name. Only an include with `type="all"` takes your mod's file first.
+
+### From the command line
 
 ```bat
 EALAModStudio.exe -mod SampleMod
@@ -106,7 +120,16 @@ BinaryAssetBuilder.exe "C:\MyMod\Data\mod.xml" /dr:"C:\MyMod" /sp:"C:\SDK\Schema
 | `/cl:0` | Do not use the caches. To build everything again, delete the output folder as well |
 | `/?` | List all options |
 
-The input can also be a `.babproj` project file. The default folders are in `BinaryAssetBuilder.exe.config`, which also says which game the tool is for.
+The input can also be a `.babproj` project file. The default folders are in `BinaryAssetBuilder.exe.config`, which also says which game the tool is for. There, `{mod}` stands for the folder in `Mods` that the input file is in. Use `/mod:MyMod` to name another one.
+
+## Using BigTool by itself
+
+```bat
+BigTool.exe -create -big "C:\MyMod.big" -path "C:\MyMod\Files" -compress
+BigTool.exe -big "C:\MyMod.big" -path "C:\Unpacked"
+```
+
+The first line packs a folder, the second unpacks a `.big` file. Start it without options to see all of them.
 
 ## What is in this repository
 
@@ -118,6 +141,8 @@ The input can also be a `.babproj` project file. The default folders are in `Bin
 | `third_party` | Other people's libraries with their licences: parts of the Xbox 360 SDK, NVIDIA DXT, QuickTime, ANTLR, Mvp.Xml and Roslyn |
 
 The EALayer3 encoder uses code from LAME 3.96. Its licence is in `source/CnC3/External/rwaudiocore/source/lame396/COPYING`.
+
+`BigTool` and the code it uses (`source/BigTool`, `source/BigFile` and `source/RefPack`) are under the GNU General Public License 3. The licences are in `source/BigTool` and `source/RefPack`.
 
 ## Credits
 

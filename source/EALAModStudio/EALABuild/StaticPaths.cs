@@ -16,6 +16,12 @@ namespace EALABuild
 			get { return @"Tools\BinaryAssetBuilder.exe"; }
 		}
 
+		public static string BigToolPath
+		{
+			get { return @"Tools\BigTool.exe"; }
+		}
+
+		// EA's tool for .big files. Only build scripts of other people may still use it.
 		public static string MakeBigPath
 		{
 			get { return @"Tools\MakeBig.exe"; }
@@ -68,6 +74,12 @@ namespace EALABuild
 		public static string getBuiltModFileListPath(string modName)
 		{
 			return Path.Combine(BuiltModsPath, "Projects", modName + ".files.txt");
+		}
+
+		// The same for the files from the mod's folders Misc and Additional
+		public static string getBuiltModMiscListPath(string modName)
+		{
+			return Path.Combine(BuiltModsPath, "Projects", modName + ".misc.txt");
 		}
 
 		public static string convertModNameToModXMLPath(string modName)

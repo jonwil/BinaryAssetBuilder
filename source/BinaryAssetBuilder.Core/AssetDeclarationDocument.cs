@@ -647,7 +647,7 @@ namespace BinaryAssetBuilder.Core
 			{
 				foreach (InclusionItem inclusion in _Current.InclusionItems)
 				{
-					inclusion.PhysicalPath = FileNameResolver.ResolvePath(SourceDirectory, inclusion.LogicalPath).ToLower();
+					inclusion.PhysicalPath = FileNameResolver.ResolveInclude(Settings.Current, SourcePath, inclusion.LogicalPath, inclusion.Type).ToLower();
 				}
 			}
 		}
@@ -738,7 +738,8 @@ namespace BinaryAssetBuilder.Core
 			foreach (InclusionItem inclusion in _Current.InclusionItems)
 			{
 				FileHashItem hashItem = null;
-				if (TryGetFileHashItem(inclusion.LogicalPath, out hashItem))
+				string path = FileNameResolver.ResolveInclude(Settings.Current, SourcePath, inclusion.LogicalPath, inclusion.Type);
+				if (_Current.DocumentProcessor.Cache.TryGetFile(path, _Current.ConfigurationName, Settings.Current.TargetPlatform, out hashItem))
 				{
 					_Current.IncludePathHash = FastHash.GetHashCode(_Current.IncludePathHash, hashItem.Path.ToLower());
 				}
@@ -1310,8 +1311,9 @@ namespace BinaryAssetBuilder.Core
 			foreach (XPathNavigator include in includes)
 			{
 				string logicalPath = include.GetAttribute("source", "").Trim().ToLower();
-				string physicalPath = FileNameResolver.ResolvePath(SourceDirectory, logicalPath).ToLower();
-				InclusionItem inclusion = new InclusionItem(logicalPath, physicalPath, GetInclusionType(include));
+				InclusionType type = GetInclusionType(include);
+				string physicalPath = FileNameResolver.ResolveInclude(Settings.Current, SourcePath, logicalPath, type).ToLower();
+				InclusionItem inclusion = new InclusionItem(logicalPath, physicalPath, type);
 				_Current.InclusionItems.Add(inclusion);
 				if (inclusion.Type == InclusionType.Instance)
 				{

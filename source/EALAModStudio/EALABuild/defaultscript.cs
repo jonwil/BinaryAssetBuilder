@@ -57,6 +57,7 @@ namespace EALABuild
 		public List<GUIElementData> GetModBuildGUIData()
 		{
 			List<GUIElementData> data = GetCheckBoxes(modSteps, ScriptIndex.ModScript);
+			data.Add(new GUIElementData("compress", "Compress Big File", GUIElementData.CheckBoxType, ScriptIndex.ModScript) { IsChecked = true });
 			data.Add(new GUIElementData("", "Game Version", GUIElementData.LabelType, ScriptIndex.ModScript));
 			data.Add(new GUIElementData("gameversion", game.DefaultVersion, GUIElementData.InputBoxType, ScriptIndex.ModScript));
 			return data;
@@ -168,15 +169,19 @@ namespace EALABuild
 			modSteps.Add(new Step { Key = "outdated", Condition = () => FindOutdatedFiles().Count > 0, Type = StepType.DeleteFileList,
 				GetArguments = () => DeleteFiles(FindOutdatedFiles()) });
 			modSteps.Add(new Step { Key = "filelist", Type = StepType.WriteFile, GetArguments = WriteFileList });
+			modSteps.Add(new Step { Key = "oldmisc", Condition = () => IsChecked("misc") && FindOldMiscFiles().Count > 0, Type = StepType.DeleteFileList,
+				GetArguments = () => DeleteFiles(FindOldMiscFiles()) });
+			modSteps.Add(new Step { Key = "misclist", Condition = () => IsChecked("misc") && FindNewMiscFiles().Count > 0, Type = StepType.WriteFile, GetArguments = WriteMiscList });
+			modSteps.Add(new Step { Key = "misc", Label = "Copy Misc Files", Condition = () => FindNewMiscFiles().Count > 0, Type = StepType.CopyFileList, GetArguments = CopyMiscFiles });
 			modSteps.Add(new Step { Key = "data", Label = "Build Data", Type = StepType.RunExecutable,
-				GetArguments = () => BuildData(ModSource, "") });
+				GetArguments = () => BuildData(ModSource, GetModOption(Target)) });
 			if (game.HasMediumLod)
 			{
 				modSteps.Add(new Step { Key = "mediumlod", Label = "Build Medium LOD", Type = StepType.RunExecutable,
-					GetArguments = () => BuildData(ModSource, " /bcn:MediumLOD /bps:\"" + StaticPaths.getBuiltModManifestPath(Target) + "\"") });
+					GetArguments = () => BuildData(ModSource, GetModOption(Target) + " /bcn:MediumLOD /bps:\"" + StaticPaths.getBuiltModManifestPath(Target) + "\"") });
 			}
 			modSteps.Add(new Step { Key = "lowlod", Label = "Build Low LOD", Type = StepType.RunExecutable,
-				GetArguments = () => BuildData(ModSource, " /bcn:LowLOD /bps:\"" + StaticPaths.getBuiltModManifestPath(Target) + "\"") });
+				GetArguments = () => BuildData(ModSource, GetModOption(Target) + " /bcn:LowLOD /bps:\"" + StaticPaths.getBuiltModManifestPath(Target) + "\"") });
 			if (game.IsCnC3)
 			{
 				modSteps.Add(new Step { Key = "lowlodversion", Condition = () => File.Exists(LowLodVersionFile), Type = StepType.DeleteFiles,
@@ -214,7 +219,7 @@ namespace EALABuild
 			mapSteps.Add(new Step { Key = "copy", Label = "Copy Map from Game", Type = StepType.CopyFile,
 				GetArguments = () => CopyFolder(StaticPaths.getUserMapPath(Target), "*", StaticPaths.getMapPath(Target)) });
 			mapSteps.Add(new Step { Key = "data", Label = "Build Data", Type = StepType.RunExecutable,
-				GetArguments = () => BuildData(StaticPaths.getMapXMLPath(Target), "") });
+				GetArguments = () => BuildData(StaticPaths.getMapXMLPath(Target), (string)options["mod"] == "" ? "" : GetModOption((string)options["mod"])) });
 			mapSteps.Add(new Step { Key = "civilian", Label = "Add Civilian Assets", Type = StepType.RunExecutable,
 				GetArguments = () => ResolveAssets(StaticPaths.getBuiltMapManifestPath(Target), "map", (string)options["mod"]) });
 			mapSteps.Add(new Step { Key = "mapdata", Condition = () => IsChecked("install") && FindFiles(BuiltMapData, DataPattern).Length > 0, Type = StepType.CopyFileList,
@@ -273,6 +278,12 @@ namespace EALABuild
 			return args;
 		}
 
+		// The mod that BinaryAssetBuilder looks for art, sounds and XML files in before it takes the shared ones
+		string GetModOption(string mod)
+		{
+			return " /mod:\"" + mod + "\"";
+		}
+
 		// Civilian and terrain assets are only in the WorldBuilder's stream. This names the ones the mod or map uses.
 		object ResolveAssets(string manifest, string stream, string dependency)
 		{
@@ -311,8 +322,8 @@ namespace EALABuild
 
 		object MakeBig()
 		{
-			RunExecutableArguments args = new RunExecutableArguments(StaticPaths.MakeBigPath);
-			args.Arguments = "-f \"" + StaticPaths.getBuiltModPath(Target) + "\" -x:*.asset -x:*.tmp -o:\"" + StaticPaths.getBuiltModBigPath(Target) + "\"";
+			RunExecutableArguments args = new RunExecutableArguments(StaticPaths.BigToolPath);
+			args.Arguments = "-create -big \"" + StaticPaths.getBuiltModBigPath(Target) + "\" -path \"" + BuiltModFolder + "\" -exclude *.tmp" + (IsChecked("compress") ? " -compress" : "");
 			return args;
 		}
 
@@ -579,6 +590,80 @@ namespace EALABuild
 		{
 			return game.IsCnC3 && IsChecked("shaders") ? Array.FindAll(FindFiles("Shaders", "*.fx"), file => !File.Exists(Path.Combine(ModShaders, Path.GetFileName(file))) &&
 				!File.Exists(Path.Combine(StaticPaths.getBuiltModShaderPath(Target), Path.GetFileName(file)))) : new string[0];
+		}
+
+		// The files in the mod's folders Misc and Additional go into the built mod as they are. These are their paths there, and where they are now.
+		Dictionary<string, string> FindMiscFiles()
+		{
+			Dictionary<string, string> files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			EnumerationOptions options = new EnumerationOptions();
+			options.RecurseSubdirectories = true;
+			options.MaxRecursionDepth = 12;
+			foreach (string folder in new string[] { Path.Combine(ModFolder, "Misc"), Path.Combine(ModFolder, "Additional") })
+			{
+				foreach (string file in Directory.Exists(folder) ? Directory.GetFiles(folder, "*", options) : new string[0])
+				{
+					files.TryAdd(Path.GetRelativePath(folder, file), file);
+				}
+			}
+			return files;
+		}
+
+		// The ones that are not in the built mod yet, or have changed
+		Dictionary<string, string> FindNewMiscFiles()
+		{
+			Dictionary<string, string> files = FindMiscFiles();
+			foreach (KeyValuePair<string, string> file in FindMiscFiles())
+			{
+				if (DescribeCopy(file.Key, Path.Combine(BuiltModFolder, file.Key)) == DescribeCopy(file.Key, file.Value))
+				{
+					files.Remove(file.Key);
+				}
+			}
+			return files;
+		}
+
+		// Copies of files that are not in the mod any more
+		List<string> FindOldMiscFiles()
+		{
+			Dictionary<string, string> files = FindMiscFiles();
+			return ReadMiscList().FindAll(line => !files.ContainsKey(line.Split('|')[0])).ConvertAll(line => Path.Combine(BuiltModFolder, line.Split('|')[0]));
+		}
+
+		// A copy has the date of its original. With another date or size the file is not the copy, but the modder's own.
+		string DescribeCopy(string name, string file)
+		{
+			FileInfo info = new FileInfo(file);
+			return info.Exists ? name + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length : null;
+		}
+
+		// The copies in the built mod that are still as a build has made them
+		List<string> ReadMiscList()
+		{
+			string list = StaticPaths.getBuiltModMiscListPath(Target);
+			List<string> lines = new List<string>(File.Exists(list) ? File.ReadAllLines(list) : new string[0]);
+			return lines.FindAll(line => !line.Contains("..") && !Path.IsPathRooted(line) && line == DescribeCopy(line.Split('|')[0], Path.Combine(BuiltModFolder, line.Split('|')[0])));
+		}
+
+		// Written before the files are copied, so it has both the old and the new ones.
+		object WriteMiscList()
+		{
+			List<string> lines = ReadMiscList();
+			foreach (KeyValuePair<string, string> file in FindMiscFiles())
+			{
+				lines.Add(DescribeCopy(file.Key, file.Value));
+			}
+			WriteFileArguments args = new WriteFileArguments(StaticPaths.getBuiltModMiscListPath(Target));
+			args.Content = string.Join("\r\n", new HashSet<string>(lines));
+			return args;
+		}
+
+		object CopyMiscFiles()
+		{
+			Dictionary<string, string> files = FindNewMiscFiles();
+			CopyFileListArguments args = (CopyFileListArguments)CopyFiles(new List<string>(files.Values).ToArray(), BuiltModFolder);
+			args.TargetNames = new List<string>(files.Keys).ToArray();
+			return args;
 		}
 
 		void AddCopies(HashSet<string> files, string[] copies)

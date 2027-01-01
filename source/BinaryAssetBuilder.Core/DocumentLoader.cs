@@ -446,8 +446,9 @@ namespace BinaryAssetBuilder.Core
 						if (include != null)
 						{
 							string logicalPath = include.GetAttribute("source").Trim().ToLower();
-							string physicalPath = FileNameResolver.FindPath(_Origin.Settings, _File.DirectoryName, logicalPath).ToLower();
-							items.Add(new InclusionItem(logicalPath, physicalPath, Enum.Parse<InclusionType>(include.GetAttribute("type"), true)));
+							InclusionType type = Enum.Parse<InclusionType>(include.GetAttribute("type"), true);
+							string physicalPath = FileNameResolver.FindInclude(_Origin.Settings, _File.FullName, logicalPath, type).ToLower();
+							items.Add(new InclusionItem(logicalPath, physicalPath, type));
 						}
 					}
 				}

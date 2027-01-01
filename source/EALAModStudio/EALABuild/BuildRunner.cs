@@ -444,15 +444,17 @@ namespace EALABuild
 
 		private void CopyFileList(CopyFileListArguments arguments)
 		{
+			string[] names = arguments.TargetNames ?? Array.ConvertAll(arguments.FileList, Path.GetFileName);
+			string[] destinations = Array.ConvertAll(names, name => Path.Combine(arguments.DestinationPath, name));
 			if (arguments.RaiseErrors && arguments.Overwrite)
 			{
-				Directory.CreateDirectory(arguments.DestinationPath);
-				Copy(arguments.FileList, Array.ConvertAll(arguments.FileList, file => Path.Combine(arguments.DestinationPath, Path.GetFileName(file))));
+				Array.ForEach(destinations, CreateFolderOf);
+				Copy(arguments.FileList, destinations);
 				return;
 			}
-			foreach (string file in arguments.FileList)
+			for (int i = 0; i < destinations.Length; i++)
 			{
-				CopyFile(file, Path.Combine(arguments.DestinationPath, Path.GetFileName(file)), arguments);
+				CopyFile(arguments.FileList[i], destinations[i], arguments);
 			}
 		}
 

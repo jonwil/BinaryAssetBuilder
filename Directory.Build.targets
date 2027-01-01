@@ -35,9 +35,11 @@
   <Target Name="CopyLicences" AfterTargets="Build" Condition="'$(MSBuildProjectName)' == 'BinaryAssetBuilder'">
     <ItemGroup>
       <LicenceFile Include="$(RepositoryRoot)third_party\**\LICENSE.*" />
+      <LicenceFile Include="$(RepositoryRoot)source\BigTool\LICENSE.GPL3.txt" />
     </ItemGroup>
     <Copy SourceFiles="@(LicenceFile)" DestinationFolder="$(OutputRoot)%(Game.Identity)\Licences" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(RepositoryRoot)source\RA3\External\rwaudiocore\source\lame396\COPYING" DestinationFiles="$(OutputRoot)%(Game.Identity)\Licences\LICENSE.LAME.txt" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(RepositoryRoot)source\RefPack\generalslicense.md" DestinationFiles="$(OutputRoot)%(Game.Identity)\Licences\LICENSE.RefPack.md" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

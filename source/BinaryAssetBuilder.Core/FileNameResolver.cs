@@ -96,13 +96,33 @@ namespace BinaryAssetBuilder.Core
 
 		public static string ResolvePath(Settings settings, string baseDirectory, string targetPath)
 		{
-			string result = FindPath(settings, baseDirectory, targetPath);
-			_Tracer.TraceData("Result: {0}", result);
-			return result;
+			return Trace(FindPath(settings, baseDirectory, targetPath));
 		}
 
 		// The same without a message
 		public static string FindPath(Settings settings, string baseDirectory, string targetPath)
+		{
+			return FindPath(settings, baseDirectory, targetPath, null, false);
+		}
+
+		// The path of a document that another one includes
+		public static string ResolveInclude(Settings settings, string includingFile, string targetPath, InclusionType type)
+		{
+			return Trace(FindInclude(settings, includingFile, targetPath, type));
+		}
+
+		public static string FindInclude(Settings settings, string includingFile, string targetPath, InclusionType type)
+		{
+			return FindPath(settings, Path.GetDirectoryName(includingFile), targetPath, includingFile, type == InclusionType.All);
+		}
+
+		private static string Trace(string result)
+		{
+			_Tracer.TraceData("Result: {0}", result);
+			return result;
+		}
+
+		private static string FindPath(Settings settings, string baseDirectory, string targetPath, string includingFile, bool isPartOfMod)
 		{
 			string result = null;
 			if (!Path.IsPathRooted(baseDirectory))
@@ -153,16 +173,23 @@ namespace BinaryAssetBuilder.Core
 						}
 						else
 						{
-							result = SearchPaths(baseDirectory, relativePath, settings.ArtPaths);
+							SearchPaths(baseDirectory, relativePath, settings.ArtPaths, out result);
 						}
 					}
 					else if (alias == "data")
 					{
-						result = SearchPaths(baseDirectory, relativePath, settings.DataPaths);
+						// The game's files come first, so that a mod can have files with the same names and still refer to the game's.
+						// What a mod includes as a part of itself is its own file, if it has one.
+						bool isFound = SearchPaths(baseDirectory, relativePath, settings.DataPaths, out result);
+						string modFile;
+						if ((isPartOfMod || !isFound) && SearchPaths(baseDirectory, relativePath, settings.ModDataPaths, out modFile) && !modFile.Equals(includingFile, StringComparison.OrdinalIgnoreCase))
+						{
+							result = modFile;
+						}
 					}
 					else if (alias == "audio")
 					{
-						result = SearchPaths(baseDirectory, relativePath, settings.AudioPaths);
+						SearchPaths(baseDirectory, relativePath, settings.AudioPaths, out result);
 					}
 					else if (alias == "root")
 					{
@@ -178,7 +205,7 @@ namespace BinaryAssetBuilder.Core
 		}
 
 		// The path of a file relative to a folder, or null if the file is not in it.
-		private static string GetPathBelow(string directory, string filename)
+		public static string GetPathBelow(string directory, string filename)
 		{
 			if (string.IsNullOrEmpty(directory))
 			{
@@ -206,25 +233,19 @@ namespace BinaryAssetBuilder.Core
 			return null;
 		}
 
-		private static string SearchPaths(string baseDirectory, string path, string[] includePaths)
+		// Returns whether one of the folders has the file. If none has it, the result is the path in the last one.
+		private static bool SearchPaths(string baseDirectory, string path, string[] includePaths, out string result)
 		{
-			string result = null;
-			if (includePaths.Length > 1)
+			result = null;
+			foreach (string includePath in includePaths)
 			{
-				foreach (string includePath in includePaths)
+				result = Path.GetFullPath(Path.Combine((includePath == "*") ? baseDirectory : includePath, path));
+				if (File.Exists(result))
 				{
-					result = Path.GetFullPath(Path.Combine((includePath == "*") ? baseDirectory : includePath, path));
-					if (File.Exists(result))
-					{
-						return result;
-					}
+					return true;
 				}
 			}
-			else if (includePaths.Length > 0)
-			{
-				result = Path.GetFullPath(Path.Combine((includePaths[0] == "*") ? baseDirectory : includePaths[0], path));
-			}
-			return result;
+			return false;
 		}
 	}
 }

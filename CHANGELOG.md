@@ -2,6 +2,22 @@
 
 What changed and why, newest first. It applies to all five games unless a game is named.
 
+## 1 January 2027: mod folders and BigTool
+
+These are new features, not fixes. EA's tools did not have them.
+
+**New**
+
+- **A mod can have all its files in its own folder.** Put art in `Mods\MyMod\Art`, sounds in `Mods\MyMod\Audio` and XML files in `Mods\MyMod\Data`. They used to be found only in the SDK's shared folders, which still work.
+- **Other files go into the mod too.** Everything in `Mods\MyMod\Misc` or `Mods\MyMod\Additional` is put into the `.big` file as it is.
+- **BigTool replaces MakeBig.** It makes `.big` files the way EA did, with EA's compression, so mods are smaller. It can also unpack them. To get a `.big` file without compression, uncheck "Compress Big File".
+
+**Good to know**
+
+- Your mods build as before. The one difference: if the same art or sound is in both the mod's own folder and the shared one, the mod's own is now used.
+- `DATA:` still finds the game's XML files first, so a mod can have files with the same names.
+- If your own batch files use `MakeBig.exe`, keep the one you have. BigTool has other options.
+
 ## 31 December 2026: one tool for all games
 
 The source is now easy to build, the tools are much faster, and all five games use the same programs.
